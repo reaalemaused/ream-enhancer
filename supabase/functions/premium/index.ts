@@ -2,12 +2,14 @@
 // Codes live only in the private `ream` schema; the website never sees them.
 //   POST {action:"verify", code}  -> {ok, token, expires, plan}   (rate limited per IP)
 //   POST {action:"check",  token} -> {plan, expires}
+// Each code works for `hours` (default 300) counted from the first time anyone enters it.
+// Premium ends on every device when the code runs out or is set inactive.
 import postgres from "npm:postgres@3.4.5";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 2, idle_timeout: 20 });
 const ORIGINS = (Deno.env.get("REAM_ALLOWED_ORIGINS") ??
   "https://reaalemaused.github.io,http://localhost:8790,http://localhost:8765").split(",").map((s) => s.trim());
-const TOKEN_DAYS = 30, MAX_ATTEMPTS = 8, WINDOW_MIN = 10;
+const MAX_ATTEMPTS = 8, WINDOW_MIN = 10;
 const enc = new TextEncoder();
 
 function cors(req: Request): Record<string, string> {
@@ -34,9 +36,16 @@ function signingKey() {
   })().catch((e) => { keyP = null; throw e; });
   return keyP;
 }
-async function issue() {
-  const exp = Math.floor(Date.now() / 1000) + TOKEN_DAYS * 86400;
-  const body = b64url(enc.encode(JSON.stringify({ plan: "premium", exp })));
+const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+// seconds-since-epoch until which the code (identified by the first 32 hex chars of its SHA-256) works, or 0
+async function codeUntil(c: string): Promise<number> {
+  const [row] = await sql`select extract(epoch from first_used_at + make_interval(hours => hours))::bigint as until
+    from ream.premium_codes where active and first_used_at is not null
+      and left(encode(sha256(convert_to(code, 'UTF8')), 'hex'), 32) = ${c}`;
+  return row ? Number(row.until) : 0;
+}
+async function issue(c: string, exp: number) {
+  const body = b64url(enc.encode(JSON.stringify({ plan: "premium", exp, c })));
   const sig = new Uint8Array(await crypto.subtle.sign("HMAC", await signingKey(), enc.encode(body)));
   return { token: `${body}.${b64url(sig)}`, exp };
 }
@@ -47,7 +56,9 @@ async function check(token: string) {
     const ok = await crypto.subtle.verify("HMAC", await signingKey(), fromB64url(sig), enc.encode(body));
     if (!ok) return null;
     const p = JSON.parse(new TextDecoder().decode(fromB64url(body)));
-    return p.plan === "premium" && p.exp > Date.now() / 1000 ? p : null;
+    if (p.plan !== "premium" || typeof p.c !== "string") return null;   // tokens from before per-code timers
+    const until = await codeUntil(p.c);
+    return until > Date.now() / 1000 ? { ...p, exp: until } : null;
   } catch { return null; }
 }
 async function sha(s: string) { return new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(s))); }
@@ -72,16 +83,24 @@ Deno.serve(async (req) => {
     await new Promise((r) => setTimeout(r, 350));                     // slow down guessing
 
     const code = String(data.code ?? "").trim().toUpperCase();
-    let ok = false;
+    let ok = false, match = "";
     if (code.length >= 4 && code.length <= 64) {
       const want = await sha(code);
       const rows = await sql`select code from ream.premium_codes where active`;
-      for (const r of rows) if (same(await sha(r.code), want)) ok = true;   // compare every row, constant time
+      for (const r of rows) if (same(await sha(r.code), want)) { ok = true; match = r.code; }   // compare every row
+    }
+    let until = 0;
+    if (ok) {   // start the code's clock on first use
+      const [r] = await sql`update ream.premium_codes set first_used_at = coalesce(first_used_at, now())
+        where code = ${match} returning extract(epoch from first_used_at + make_interval(hours => hours))::bigint as until`;
+      until = Number(r.until);
+      if (until <= Date.now() / 1000) { await sql`insert into ream.premium_attempts (ip, ok) values (${ip}, false)`;
+        return reply(req, 403, { detail: "That code has expired." }); }
     }
     await sql`insert into ream.premium_attempts (ip, ok) values (${ip}, ${ok})`;
     if (Math.random() < 0.05) await sql`delete from ream.premium_attempts where created_at < now() - interval '1 day'`;
     if (!ok) return reply(req, 403, { detail: "That code isn't valid." });
-    const t = await issue();
+    const t = await issue(hex(await sha(match)).slice(0, 32), until);
     return reply(req, 200, { ok: true, token: t.token, expires: t.exp, plan: "premium" });
   } catch (e) {
     console.error(e);
