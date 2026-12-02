@@ -383,7 +383,7 @@
     const ar = `${o.width} / ${o.height}`; A.style.aspectRatio = ar; B.style.aspectRatio = ar;
     if (j.kind === "photo") {
       const a = new Image(), b = new Image();
-      a.src = U(state.media.view_url); b.src = U(j.result_url) + "?t=" + Date.now(); a.alt = "Original"; b.alt = "Enhanced";
+      a.src = U(state.media.view_url); b.src = /^blob:/.test(j.result_url) ? j.result_url : U(j.result_url) + "?t=" + Date.now(); a.alt = "Original"; b.alt = "Enhanced";
       A.append(a); B.append(b);
       [A, B].forEach((pane) => pane.onclick = (e) => {
         const zoom = !A.classList.contains("is-zoom");

@@ -180,7 +180,7 @@
   }
   function costSeconds(meta, r, seconds) {          // calibrated on a desktop browser; phones x2.5
     const outMP = (r.width * r.height) / 1e6, srcMP = (meta.width * meta.height) / 1e6;
-    let ms = 0.05 * outMP * r.fps * seconds * 1000 + 0.012 * srcMP * meta.fps * seconds * 1000;
+    let ms = 0.07 * outMP * r.fps * seconds * 1000 + 0.012 * srcMP * meta.fps * seconds * 1000;
     let tf = r.fps; if (r.blur && r.blur_mode === "advanced") tf *= r.fps <= 60 ? 4 : 2;
     if (tf > meta.fps + 0.5) ms += (r.interp === "smooth" ? 0.16 : 0.012) * Math.min(srcMP, outMP) * tf * seconds * 1000;
     if (r.quality === "advanced") ms *= 1.35;
@@ -264,17 +264,22 @@
     else if (q === "advanced") { yuv.push("cas=strength=0.55", "unsharp=5:5:0.45:3:3:0.0", "eq=contrast=1.05:saturation=1.03"); rgb.push("format=gbrp", "vibrance=intensity=0.12"); }
     const chain = [...yuv, ...rgb].join(",");
     const ext = { JPEG: "jpg", PNG: "png", WEBP: "webp" }[m.meta.format];
-    const outArgs = ext === "jpg" ? ["-c:v", "mjpeg", "-q:v", "2", "-pix_fmt", "yuvj444p"]
-      : ext === "webp" ? ["-c:v", "libwebp", "-quality", "95", "-pix_fmt", alpha ? "yuva420p" : "yuv420p"]
-      : ["-c:v", "png", "-pix_fmt", alpha ? "rgba" : "rgb24"];
+    const mime = { jpg: "image/jpeg", png: "image/png", webp: "image/webp" }[ext];
     const input = ["-f", "rawvideo", "-pix_fmt", "rgba", "-s", `${w}x${h}`, "-i", "/work/in.rgba"];
     const graph = alpha
-      ? ["-filter_complex", `[0:v]split[c][a];[a]alphaextract${scale ? "," + scale : ""}[am];[c]${chain},format=rgba[cp];[cp][am]alphamerge`]
-      : ["-vf", chain];
-    await run([...input, ...graph, "-frames:v", "1", ...outArgs, `/work/out.${ext}`]);
+      ? ["-filter_complex", `[0:v]split[c][a];[a]alphaextract${scale ? "," + scale : ""}[am];[c]${chain},format=rgba[cp];[cp][am]alphamerge,format=rgba`]
+      : ["-vf", chain + ",format=rgba"];
+    // FFmpeg returns raw pixels; the browser's own encoder writes the file (the WebAssembly JPEG path is unreliable)
+    await run([...input, ...graph, "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgba", "/work/out.rgba"]);
     try { await f.deleteFile("/work/in.rgba"); } catch {}
-    setJ(j, 0.95, "Saving");
-    return { blob: await take(`/work/out.${ext}`, { jpg: "image/jpeg", png: "image/png", webp: "image/webp" }[ext]), ext };
+    setJ(j, 0.9, "Saving");
+    const raw = await f.readFile("/work/out.rgba"); try { await f.deleteFile("/work/out.rgba"); } catch {}
+    const oc = typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(W, H) : Object.assign(document.createElement("canvas"), { width: W, height: H });
+    oc.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(raw.buffer, raw.byteOffset, W * H * 4), W, H), 0, 0);
+    const encode = (type) => oc.convertToBlob ? oc.convertToBlob({ type, quality: 0.95 }) : new Promise((ok) => oc.toBlob(ok, type, 0.95));
+    let blob = await encode(mime), outExt = ext;
+    if (!blob || blob.type !== mime) { blob = await encode("image/png"); outExt = "png"; }   // e.g. Safari can't write WEBP
+    return { blob, ext: outExt };
   }
 
   async function runJob(j) {
