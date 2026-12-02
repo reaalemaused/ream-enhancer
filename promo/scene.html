@@ -1,0 +1,460 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Ream Enhancer promo</title>
+<script src="assets/logo.js"></script>
+<style>
+  html, body { margin: 0; background: #000; }
+  #stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: #000;
+    font-family: "Inter Display", "Inter", system-ui, sans-serif; color: #f5f5f7; -webkit-font-smoothing: antialiased; }
+  .a { position: absolute; left: 0; top: 0; will-change: transform, opacity, filter; opacity: 0; }
+  canvas.bg { position: absolute; inset: 0; }
+  .line { white-space: nowrap; text-align: center; letter-spacing: -0.02em; }
+  .line span { display: inline-block; margin: 0 0.12em; }
+  .grey { color: #a1a1a6; font-weight: 500; }
+  .grad span { background: linear-gradient(100deg, #ffffff 0%, #ffffff 35%, #9fd0ff 50%, #ffffff 65%, #ffffff 100%);
+    background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .card { border-radius: 28px; overflow: hidden; border: 1px solid rgba(255,255,255,0.14);
+    box-shadow: 0 40px 120px rgba(0,0,0,0.6), 0 0 0 1px rgba(255,255,255,0.04) inset; background: #0b0b0f; }
+  .card canvas { display: block; }
+  .badge { position: absolute; display: flex; align-items: center; gap: 12px; padding: 12px 20px; border-radius: 999px;
+    background: rgba(0,0,0,0.55); backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,0.16);
+    font: 600 26px "Inter", sans-serif; letter-spacing: 0.02em; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; background: #ff453a; box-shadow: 0 0 12px #ff453a; }
+  .dot.ok { background: #64d2ff; box-shadow: 0 0 14px #64d2ff; }
+  .scrub { position: absolute; left: 32px; right: 32px; bottom: 28px; height: 6px; border-radius: 3px; background: rgba(255,255,255,0.2); }
+  .scrub i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: #fff; }
+  .cap { font-weight: 700; font-size: 76px; letter-spacing: -0.025em; white-space: nowrap; }
+  .glass { border-radius: 36px; background: rgba(255,255,255,0.055); border: 1px solid rgba(255,255,255,0.14);
+    backdrop-filter: blur(30px); box-shadow: 0 50px 140px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.12); }
+  .drop { position: absolute; left: 50px; right: 50px; top: 96px; height: 300px; border-radius: 24px;
+    border: 2px dashed rgba(255,255,255,0.22); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+    color: #a1a1a6; font: 500 30px "Inter", sans-serif; }
+  .panel-title { position: absolute; left: 54px; top: 34px; font: 600 30px "Inter", sans-serif; color: #f5f5f7; }
+  .panel-title small { color: #8e8e93; font-weight: 500; margin-left: 14px; }
+  .file { position: absolute; left: 50%; top: 0; width: 660px; height: 120px; margin-left: -330px; border-radius: 22px;
+    background: rgba(28,28,34,0.92); border: 1px solid rgba(255,255,255,0.16); display: flex; align-items: center; gap: 24px; padding: 0 22px;
+    box-sizing: border-box; box-shadow: 0 24px 60px rgba(0,0,0,0.5); }
+  .file canvas { border-radius: 12px; }
+  .file b { display: block; font: 600 32px "Inter", sans-serif; }
+  .file span { display: block; font: 500 24px "Inter", sans-serif; color: #8e8e93; margin-top: 6px; }
+  .row { position: absolute; left: 54px; right: 54px; bottom: 44px; display: flex; align-items: center; justify-content: space-between;
+    font: 500 30px "Inter", sans-serif; color: #a1a1a6; }
+  .seg { position: relative; display: flex; padding: 6px; border-radius: 999px; background: rgba(255,255,255,0.08); }
+  .seg b { position: relative; z-index: 1; width: 150px; text-align: center; padding: 14px 0; font: 600 28px "Inter", sans-serif; color: #f5f5f7; }
+  .seg .thumb { position: absolute; top: 6px; left: 6px; width: 150px; bottom: 6px; border-radius: 999px; background: #fff; }
+  .frame { position: absolute; left: 0; top: 0; border-radius: 16px; overflow: hidden; border: 2px solid rgba(255,255,255,0.35); }
+  .frame.new { border-color: #64d2ff; box-shadow: 0 0 30px rgba(100,210,255,0.55); }
+  .frame em { position: absolute; left: 10px; top: 10px; font: 700 18px "Inter", sans-serif; font-style: normal; letter-spacing: 0.08em;
+    padding: 5px 10px; border-radius: 8px; background: #64d2ff; color: #001018; }
+  .legend { font: 500 30px "Inter", sans-serif; color: #a1a1a6; display: flex; gap: 48px; }
+  .legend i { display: inline-block; width: 18px; height: 18px; border-radius: 5px; border: 2px solid rgba(255,255,255,0.5); margin-right: 12px; vertical-align: -2px; }
+  .legend i.n { border-color: #64d2ff; background: rgba(100,210,255,0.3); }
+  .bar { width: 1200px; height: 12px; border-radius: 6px; background: rgba(255,255,255,0.12); overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; border-radius: 6px; background: linear-gradient(90deg, #fff, #64d2ff); }
+  .barlbl { width: 1200px; display: flex; justify-content: space-between; font: 600 30px "Inter", sans-serif; margin-bottom: 18px; }
+  .barlbl span { color: #8e8e93; font-weight: 500; }
+  .lbl { font: 600 34px "Inter", sans-serif; display: flex; align-items: center; gap: 14px; white-space: nowrap; }
+  .lbl.dim { color: #8e8e93; }
+  .big { font-weight: 800; letter-spacing: -0.05em; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .pill { display: flex; align-items: center; gap: 18px; padding: 22px 40px; border-radius: 999px; white-space: nowrap;
+    background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.16); font: 600 46px "Inter", sans-serif; }
+  .pill svg { width: 46px; height: 46px; }
+  .prem { padding: 3px; border-radius: 999px; background: linear-gradient(90deg, #64d2ff, #ffffff, #bf9bff, #64d2ff); background-size: 300% 100%; }
+  .prem div { padding: 16px 40px; border-radius: 999px; background: #050507; font: 700 40px "Inter", sans-serif; letter-spacing: 0.16em; }
+  .word { font-weight: 700; letter-spacing: -0.035em; white-space: nowrap; }
+  #flash { position: absolute; inset: 0; background: #fff; opacity: 0; }
+  #fade { position: absolute; inset: 0; background: #000; opacity: 0; }
+  svg.logo { overflow: visible; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas class="bg" id="bg" width="1920" height="1080"></canvas>
+
+  <!-- Scene A: hook -->
+  <div class="a line grey" id="a1" style="font-size:64px"></div>
+  <div class="a line grad" id="a2" style="font-size:180px;font-weight:800"></div>
+  <div class="a line grey" id="a3" style="font-size:64px"></div>
+  <div class="a line" id="a4" style="font-size:320px;font-weight:800;letter-spacing:-0.05em"><span id="a4n">30</span><span id="a4f" style="font-size:150px;margin-left:30px;letter-spacing:0">FPS</span></div>
+
+  <!-- Scene B: choppy player -->
+  <div class="a card" id="b" style="width:1280px;height:720px">
+    <canvas id="bc" width="1280" height="720"></canvas>
+    <div class="badge" style="left:28px;top:28px"><span class="dot"></span>30 FPS</div>
+    <div class="scrub"><i id="bscrub"></i></div>
+  </div>
+  <div class="a cap" id="b1">Choppy pans.</div>
+  <div class="a cap" id="b2">Stuttering motion.</div>
+  <div class="a cap grey" id="b3" style="font-weight:600">It just doesn't feel right.</div>
+
+  <!-- Scene C: the turn -->
+  <div class="a line grey" id="c1" style="font-size:64px">Well…</div>
+  <div class="a line" id="c2" style="font-size:104px;font-weight:700"></div>
+
+  <!-- Brand: logo + wordmark (reused) -->
+  <div class="a" id="logo" style="width:560px;height:325px"></div>
+  <div class="a word" id="wm" style="font-size:136px">Ream Enhancer</div>
+  <div class="a line" id="tag" style="font-size:72px;font-weight:600;letter-spacing:-0.02em"></div>
+
+  <!-- Scene E: upload panel -->
+  <div class="a glass" id="e" style="width:1120px;height:600px">
+    <div class="panel-title">Upload <small>MP4 · MOV · WebM</small></div>
+    <div class="drop" id="edrop">
+      <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#a1a1a6" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3"/></svg>
+      <div id="edroptxt">Drop your video here</div>
+      <div class="file" id="efile"><canvas id="ethumb" width="136" height="80"></canvas><div><b>my_clip.mp4</b><span>1080p · 30 FPS · 0:12</span></div></div>
+    </div>
+    <div class="row"><span>Frame rate</span>
+      <div class="seg"><span class="thumb" id="ethumbsel"></span><b id="s30">30</b><b id="s60">60</b><b id="s120">120</b></div>
+    </div>
+  </div>
+
+  <!-- Scene F: frames in between -->
+  <div class="a legend" id="fleg"><span><i></i>Your frames</span><span><i class="n"></i>New frames</span></div>
+  <div id="fstrip"></div>
+  <div class="a" id="fbar"><div class="barlbl"><div>Enhancing <span id="fpct">0%</span></div><span>30 → 60 FPS</span></div><div class="bar"><i id="fbari"></i></div></div>
+
+  <!-- Scene G: before / after -->
+  <div class="a lbl dim" id="gl1"><span class="dot"></span>Before · 30 FPS</div>
+  <div class="a lbl" id="gl2"><span class="dot ok"></span>After · 60 FPS</div>
+  <div class="a card" id="g1" style="width:860px;height:484px"><canvas id="gc1" width="860" height="484"></canvas></div>
+  <div class="a card" id="g2" style="width:860px;height:484px;border-color:rgba(100,210,255,0.5);box-shadow:0 40px 120px rgba(0,0,0,.6),0 0 60px rgba(100,210,255,.22)"><canvas id="gc2" width="860" height="484"></canvas></div>
+  <div class="a line" id="gcap" style="font-size:84px;font-weight:700"></div>
+
+  <!-- Scene H/I: 60 FPS free, premium 120 -->
+  <div class="a line grey" id="i0" style="font-size:60px">Or go</div>
+  <div class="a prem" id="iprem"><div>PREMIUM</div></div>
+  <div class="a big" id="hn" style="font-size:400px"><span id="hnum">60</span><span style="font-size:130px;letter-spacing:-0.02em;margin-left:28px">FPS</span></div>
+  <div class="a pill" id="hp1"><svg viewBox="0 0 24 24" fill="none" stroke="#64d2ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>Free</div>
+  <div class="a pill" id="hp2"><svg viewBox="0 0 24 24" fill="none" stroke="#64d2ff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01"/></svg>Right in your browser</div>
+
+  <div id="flash"></div>
+  <div id="fade"></div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const C = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const S = (t, a, b) => C((t - a) / (b - a));
+const L = (a, b, p) => a + (b - a) * p;
+const oE = (p) => (p >= 1 ? 1 : 1 - Math.pow(2, -10 * p));
+const oC = (p) => 1 - Math.pow(1 - p, 3);
+const iC = (p) => p * p * p;
+const ioC = (p) => (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2);
+const oB = (p) => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(p - 1, 3) + c1 * Math.pow(p - 1, 2); };
+const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+
+// place element centered at (x, y)
+function put(e, x, y, o = 1, s = 1, blur = 0, extra = "") {
+  e.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%) scale(${s}) ${extra}`;
+  e.style.opacity = C(o);
+  e.style.filter = blur > 0.05 ? `blur(${blur}px)` : "none";
+}
+
+// kinetic word lines
+function words(id, list) {
+  const e = $(id);
+  e.innerHTML = list.map(([, w]) => `<span>${w}</span>`).join("");
+  e._w = [...e.children].map((sp, i) => ({ sp, t: list[i][0] }));
+  return e;
+}
+function animWords(e, t, dur = 0.38, rise = 36) {
+  for (const { sp, t: wt } of e._w) {
+    const p = oE(S(t, wt - 0.04, wt - 0.04 + dur));
+    sp.style.opacity = p;
+    sp.style.transform = `translateY(${(1 - p) * rise}px)`;
+    sp.style.filter = p < 0.98 ? `blur(${(1 - p) * 14}px)` : "none";
+  }
+}
+
+// ------------------------------------------------------------------ the demo "clip" (a panning landscape)
+function drawScene(ctx, W, H, t) {
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, "#0a1830"); g.addColorStop(0.45, "#2f4f86"); g.addColorStop(0.72, "#e0905e"); g.addColorStop(1, "#f7c47c");
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  const sx = W * 0.7 - t * W * 0.015, sy = H * 0.6;
+  const sg = ctx.createRadialGradient(sx, sy, 0, sx, sy, W * 0.3);
+  sg.addColorStop(0, "rgba(255,236,190,1)"); sg.addColorStop(0.08, "rgba(255,214,150,0.95)"); sg.addColorStop(0.3, "rgba(255,170,110,0.25)"); sg.addColorStop(1, "rgba(255,150,90,0)");
+  ctx.fillStyle = sg; ctx.fillRect(0, 0, W, H);
+  const layers = [
+    { y: 0.56, a: 0.13, v: 0.05, c: "#4b5f92", f: 1.1 },
+    { y: 0.64, a: 0.11, v: 0.12, c: "#2d406c", f: 1.7 },
+    { y: 0.74, a: 0.08, v: 0.26, c: "#18254a", f: 2.4 },
+    { y: 0.84, a: 0.05, v: 0.55, c: "#0b1230", f: 3.3 },
+  ];
+  layers.forEach((l, i) => {
+    const off = t * l.v * W;
+    ctx.beginPath(); ctx.moveTo(0, H);
+    for (let x = 0; x <= W + 8; x += Math.max(4, W / 240)) {
+      const u = ((x + off) / W) * Math.PI * 2 * l.f;
+      const h = 0.6 * Math.sin(u + i * 1.7) + 0.28 * Math.sin(u * 2.3 + i) + 0.12 * Math.sin(u * 5.1 + i * 3);
+      ctx.lineTo(x, H * l.y - h * H * l.a);
+    }
+    ctx.lineTo(W, H); ctx.closePath(); ctx.fillStyle = l.c; ctx.fill();
+  });
+  // fast foreground posts + wire: this is where low frame rates judder
+  const sp = W * 0.26, v = W * 1.05, base = H * 0.9;
+  ctx.fillStyle = "#04060f"; ctx.fillRect(0, base, W, H - base);
+  ctx.strokeStyle = "rgba(4,6,15,0.9)"; ctx.lineWidth = Math.max(1, W / 640);
+  ctx.beginPath(); ctx.moveTo(0, H * 0.62); ctx.lineTo(W, H * 0.62); ctx.stroke();
+  for (let i = -1; i < 7; i++) {
+    let x = (((i * sp - t * v) % (sp * 6)) + sp * 6) % (sp * 6) - sp * 0.5;
+    ctx.fillStyle = "#04060f";
+    ctx.fillRect(x, H * 0.55, W * 0.022, H);
+    ctx.fillRect(x - W * 0.02, H * 0.585, W * 0.062, H * 0.012);
+  }
+  // a bird gliding across
+  const bx = ((t * W * 0.32) % (W * 1.4)) - W * 0.2, by = H * 0.28 + Math.sin(t * 3) * H * 0.03, bw = W * 0.018;
+  const flap = Math.sin(t * 14) * bw * 0.6;
+  ctx.strokeStyle = "#0a1022"; ctx.lineWidth = Math.max(1.5, W / 420); ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(bx - bw, by - flap); ctx.quadraticCurveTo(bx - bw * 0.4, by - bw * 0.2, bx, by); ctx.quadraticCurveTo(bx + bw * 0.4, by - bw * 0.2, bx + bw, by - flap); ctx.stroke();
+}
+const offs = {};
+function drawBlurred(ctx, W, H, t, shutter, n) {
+  const key = W + "x" + H;
+  if (!offs[key]) { const c = document.createElement("canvas"); c.width = W; c.height = H; offs[key] = c; }
+  const o = offs[key], oc = o.getContext("2d");
+  for (let i = 0; i < n; i++) {
+    drawScene(oc, W, H, t - (shutter * i) / (n - 1));
+    ctx.globalAlpha = 1 / (i + 1); ctx.drawImage(o, 0, 0); ctx.globalAlpha = 1;
+  }
+}
+
+// ------------------------------------------------------------------ logo
+const LG = window.LOGO;
+(function buildLogo() {
+  const r = (LG.rot * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r);
+  const p = (a) => [LG.cx + LG.rx * Math.cos(a) * c - LG.ry * Math.sin(a) * s, LG.cy + LG.rx * Math.cos(a) * s + LG.ry * Math.sin(a) * c];
+  const [ax, ay] = p(Math.PI * 0.08), [bx, by] = p(Math.PI * 1.08);
+  const ell = `M${ax} ${ay}A${LG.rx} ${LG.ry} ${LG.rot} 1 1 ${bx} ${by}A${LG.rx} ${LG.ry} ${LG.rot} 1 1 ${ax} ${ay}`;
+  $("logo").innerHTML = `<svg class="logo" viewBox="${LG.viewBox}" width="560" height="325">
+    <defs><filter id="gl" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+    <path id="lgStroke" d="${LG.path}" fill="none" stroke="#fff" stroke-width="2.5"/>
+    <path id="lgFill" d="${LG.path}" fill="#fff" opacity="0"/>
+    <path id="lgOrbit" d="${ell}" fill="none" stroke="#fff" stroke-linecap="round" pathLength="1" stroke-width="${LG.sw + 1}" stroke-dasharray="0.12 0.88" filter="url(#gl)"/>
+  </svg>`;
+})();
+const lgLen = $("lgStroke").getTotalLength();
+$("lgStroke").style.strokeDasharray = lgLen;
+function logoDraw(t, t0) {
+  const d = oC(S(t, t0, t0 + 0.75));
+  $("lgStroke").style.strokeDashoffset = lgLen * (1 - d);
+  $("lgStroke").style.opacity = 1 - S(t, t0 + 0.6, t0 + 0.95);
+  $("lgFill").style.opacity = S(t, t0 + 0.45, t0 + 0.9);
+  $("lgOrbit").style.opacity = S(t, t0 + 0.2, t0 + 0.5);
+  $("lgOrbit").style.strokeDashoffset = -(t - t0) * 0.55 - 0.3;
+}
+
+// ------------------------------------------------------------------ static content
+words("a1", [[0.8, "Did"], [1.02, "you"], [1.125, "ever"], [1.3, "want"]]);
+words("a2", [[1.543, "smooth"], [1.938, "video?"]]);
+words("a3", [[2.716, "But"], [2.901, "you're"], [3.087, "stuck"], [3.366, "on"]]);
+words("c2", [[9.507, "I"], [9.682, "got"], [9.844, "a"], [9.914, "solution"], [10.471, "for"], [10.703, "you."]]);
+words("gcap", [[17.932, "Buttery"], [18.35, "smooth"], [18.78, "motion."]]);
+words("tag", [[27.411, "Make"], [27.76, "every"], [28.096, "frame"], [28.468, "count."]]);
+
+drawScene($("ethumb").getContext("2d"), 136, 80, 0.4);
+const FR = [];
+(function buildStrip() {
+  const host = $("fstrip");
+  for (let k = 0; k < 7; k++) {
+    const d = document.createElement("div");
+    d.className = "a frame" + (k % 2 ? " new" : "");
+    d.innerHTML = `<canvas width="224" height="126"></canvas>${k % 2 ? "<em>NEW</em>" : ""}`;
+    host.appendChild(d);
+    drawScene(d.querySelector("canvas").getContext("2d"), 224, 126, k * 0.16);
+    FR.push(d);
+  }
+})();
+
+// ------------------------------------------------------------------ background
+const bg = $("bg").getContext("2d");
+function glow(x, y, r, col, a) {
+  if (a <= 0.003) return;
+  const g = bg.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, `rgba(${col},${a})`); g.addColorStop(1, `rgba(${col},0)`);
+  bg.fillStyle = g; bg.fillRect(0, 0, 1920, 1080);
+}
+function drawBg(t) {
+  bg.fillStyle = "#000"; bg.fillRect(0, 0, 1920, 1080);
+  const blue = "40,110,255", cyan = "100,210,255", red = "255,60,70", vio = "140,90,255";
+  const warm = S(t, 3.3, 3.6) * (1 - S(t, 8.3, 8.9));
+  glow(560 + Math.sin(t * 0.4) * 120, 300 + Math.cos(t * 0.3) * 60, 900, blue, 0.30 * (1 - warm) + 0.05);
+  glow(1450 + Math.cos(t * 0.35) * 140, 820 + Math.sin(t * 0.5) * 60, 850, t > 11.9 ? vio : blue, 0.18 * (1 - warm * 0.6));
+  glow(960, 560, 900, red, 0.16 * warm);
+  // the riser: light converging on the centre
+  const rz = S(t, 9.3, 11.9) * (1 - S(t, 11.9, 12.1));
+  if (rz > 0) {
+    glow(960, 540, 300 + 500 * rz, "255,255,255", 0.5 * iC(rz));
+    bg.save(); bg.translate(960, 540); bg.globalCompositeOperation = "lighter";
+    for (let i = 0; i < 90; i++) {
+      const ang = hash(i) * Math.PI * 2, sp = 0.6 + hash(i + 50) * 1.4;
+      const ph = (hash(i + 99) + (t - 9.3) * sp * (0.6 + rz * 1.6)) % 1;
+      const r1 = 1400 * (1 - ph), r2 = r1 - (60 + 260 * rz);
+      if (r2 < 0) continue;
+      bg.strokeStyle = `rgba(200,230,255,${0.55 * rz * ph})`; bg.lineWidth = 1 + 2 * hash(i + 7);
+      bg.beginPath(); bg.moveTo(Math.cos(ang) * r1, Math.sin(ang) * r1); bg.lineTo(Math.cos(ang) * r2, Math.sin(ang) * r2); bg.stroke();
+    }
+    bg.restore();
+  }
+  // soft halo behind the logo
+  const lh = Math.max(S(t, 11.9, 12.3) * (1 - S(t, 13.2, 13.7)), S(t, 25.8, 26.4));
+  glow(960, 470, 700, cyan, 0.22 * lh);
+}
+
+// ------------------------------------------------------------------ frame
+window.renderFrame = function (t) {
+  drawBg(t);
+
+  // ---- Scene A
+  const aOut = oC(S(t, 2.55, 2.85));
+  put($("a1"), 960, 420 - aOut * 70, (t < 2.9) * (1 - aOut), 1, aOut * 16); animWords($("a1"), t);
+  put($("a2"), 960, 575 - aOut * 70, (t < 2.9) * (1 - aOut), 1, aOut * 16); animWords($("a2"), t, 0.5, 50);
+  for (const sp of $("a2").children) sp.style.backgroundPosition = `${L(120, -60, S(t, 1.7, 2.7))}% 0`;
+  const bOut = oC(S(t, 4.45, 4.72));
+  put($("a3"), 960, 360 - bOut * 60, (t > 2.6 && t < 4.8) * (1 - bOut), 1, bOut * 14); animWords($("a3"), t);
+  {
+    const p = S(t, 3.5, 3.62), q = Math.floor(t * 12);
+    const jx = (hash(q) - 0.5) * 22 * (t < 4.4), jy = (hash(q + 3) - 0.5) * 14 * (t < 4.4);
+    put($("a4"), 960 + jx, 610 + jy, p * (1 - bOut) * (t < 4.8), L(1.25, 1, oE(p)) - bOut * 0.15, bOut * 18);
+    const ab = 4 + 10 * hash(q + 9);
+    $("a4").style.textShadow = `${-ab}px 0 rgba(255,40,70,.75), ${ab}px 0 rgba(0,220,255,.75)`;
+    $("a4f").style.opacity = S(t, 3.92, 4.02);
+  }
+
+  // ---- Scene B: the choppy clip
+  {
+    const inP = oE(S(t, 4.55, 5.05)), outP = iC(S(t, 8.4, 8.75));
+    const bad = oC(S(t, 7.15, 7.6));
+    let tc = t - 4.55;
+    const holds = [[6.0, 6.2], [6.33, 6.62], [6.74, 6.86], [7.0, 7.08]];
+    let shake = 0;
+    for (const [h0, h1] of holds) if (t >= h0 && t < h1) { tc = h0 - 4.55; shake = 1; }
+    if (t > 7.15) tc = 7.15 - 4.55 + (t - 7.15) * 0.08;   // grinds to a crawl
+    tc = Math.floor(tc * 30) / 30;                           // 30 FPS
+    if (t > 4.4 && t < 8.9) drawScene($("bc").getContext("2d"), 1280, 720, tc + 1.3);
+    const jx = shake * (hash(Math.floor(t * 60)) - 0.5) * 18;
+    put($("b"), 960 + jx, 470, inP * (1 - outP) * (t < 8.9), L(0.9, 1, inP) * (1 - bad * 0.04) * L(1, 0.15, outP), outP * 20,
+      `perspective(1800px) rotateX(${bad * 8}deg)`);
+    $("b").style.filter = (outP > 0.05 ? `blur(${outP * 20}px) ` : "") + (bad > 0 ? `grayscale(${bad * 0.85}) brightness(${1 - bad * 0.45})` : "");
+    $("bscrub").style.width = `${C(tc / 5) * 100}%`;
+    const cap = (e, a, b, y = 940) => { const p = oE(S(t, a - 0.05, a + 0.3)), o = 1 - S(t, b - 0.15, b); put(e, 960, y + (1 - p) * 30, p * o, 1, (1 - p) * 10); };
+    cap($("b1"), 4.69, 5.9); cap($("b2"), 5.93, 7.18); cap($("b3"), 7.22, 8.6);
+  }
+
+  // ---- Scene C: the turn
+  {
+    const p1 = oE(S(t, 8.8, 9.2)), o1 = 1 - S(t, 9.35, 9.55);
+    put($("c1"), 960, 540 + (1 - p1) * 20, p1 * o1, 1, (1 - p1) * 10);
+    const imp = iC(S(t, 11.35, 11.9));
+    put($("c2"), 960, 540, (t > 9.3 && t < 11.95) * (1 - imp), 1 - imp * 0.6, imp * 12); animWords($("c2"), t);
+    $("flash").style.opacity = 0.9 * (1 - oC(S(t, 11.9, 12.5))) * (t >= 11.9);
+  }
+
+  // ---- Brand: logo + wordmark
+  {
+    // positions: hero (centre) -> header (top-left) -> end card (centre)
+    const toHead = ioC(S(t, 13.25, 13.75)), toEnd = ioC(S(t, 25.7, 26.25));
+    const hero = { x: 960, y: 450, s: 1 }, head = { x: 150, y: 92, s: 0.2 }, end = { x: 960, y: 400, s: 0.92 };
+    let lx = L(hero.x, head.x, toHead), ly = L(hero.y, head.y, toHead), ls = L(hero.s, head.s, toHead);
+    lx = L(lx, end.x, toEnd); ly = L(ly, end.y, toEnd); ls = L(ls, end.s, toEnd);
+    const lIn = S(t, 11.88, 11.95), lFade = 1 - S(t, 29.6, 30);
+    const pulse = 1 + 0.06 * Math.exp(-(t - 11.9) * 6) * (t > 11.9) + 0.05 * Math.exp(-(t - 26.2) * 6) * (t > 26.2);
+    put($("logo"), lx, ly, lIn * lFade, ls * pulse * L(1, 1.04, S(t, 26.2, 30)));
+    logoDraw(t, t < 25.7 ? 11.9 : 25.75);
+    if (t > 25.7 && t < 25.76) logoDraw(t, 25.75);
+
+    const wIn = oE(S(t, 12.45, 13.1));
+    const whx = 382, why = 92, whs = 0.33;
+    let wx = L(960, whx, toHead), wy = L(760, why, toHead), ws = L(1, whs, toHead);
+    wx = L(wx, 960, toEnd); wy = L(wy, 690, toEnd); ws = L(ws, 0.9, toEnd);
+    const wEnd = oE(S(t, 26.2, 26.9));
+    const wo = t < 25.7 ? wIn : (toEnd < 1 ? 1 : 1);
+    $("wm").style.letterSpacing = `${L(0.25, -0.035, t < 25.7 ? wIn : Math.max(wEnd, 0.999))}em`;
+    put($("wm"), wx, wy, wo * lFade, ws, (t < 25.7 ? (1 - wIn) : 0) * 14);
+    put($("tag"), 960, 830, lFade * (t > 27), 1); animWords($("tag"), t, 0.45, 30);
+  }
+
+  // ---- Scene E: upload
+  {
+    const inP = oE(S(t, 13.35, 13.85)), outP = iC(S(t, 14.65, 14.95));
+    put($("e"), 960, 590 + (1 - inP) * 60, inP * (1 - outP) * (t < 15), L(0.94, 1, inP) * L(1, 0.92, outP), outP * 16);
+    const dp = S(t, 13.55, 14.0);
+    const fy = L(-520, 88, oB(dp));
+    $("efile").style.transform = `translateY(${fy}px) rotate(${(1 - oC(dp)) * -6}deg)`;
+    $("efile").style.opacity = S(t, 13.5, 13.6);
+    $("edroptxt").style.opacity = 1 - S(t, 13.8, 13.95);
+    $("edrop").style.borderColor = `rgba(${t > 13.93 && t < 14.4 ? "100,210,255,0.8" : "255,255,255,0.22"})`;
+    const sp = oB(S(t, 14.25, 14.55));
+    $("ethumbsel").style.transform = `translateX(${sp * 150}px)`;
+    $("s30").style.color = sp > 0.5 ? "#f5f5f7" : "#000"; $("s60").style.color = sp > 0.5 ? "#000" : "#f5f5f7";
+  }
+
+  // ---- Scene F: new frames between yours
+  {
+    const vis = t > 14.6 && t < 17.75, inP = oE(S(t, 14.7, 15.2)), outP = iC(S(t, 17.35, 17.7));
+    const spread = ioC(S(t, 15.25, 15.75));
+    for (let k = 0; k < 7; k++) {
+      const e = FR[k];
+      let x, o, s = 1, b = 0;
+      if (k % 2 === 0) {
+        const j = k / 2;
+        const tight = 960 + (j - 1.5) * 250, wide = 960 + (k - 3) * 256;
+        x = L(tight, wide, spread); o = inP;
+        s = L(0.9, 1, inP);
+      } else {
+        const tk = [15.84, 16.41, 16.89][(k - 1) / 2];
+        const p = S(t, tk, tk + 0.35);
+        x = 960 + (k - 3) * 256; o = C(p * 3); s = L(0.4, 1, oB(p)); b = (1 - p) * 8;
+      }
+      put(e, x, 520 - outP * 40, vis * o * (1 - outP), s * L(1, 0.94, outP), b);
+    }
+    put($("fleg"), 960, 330, vis * oE(S(t, 15.1, 15.5)) * (1 - outP), 1);
+    put($("fbar"), 960, 760, vis * inP * (1 - outP), 1);
+    const pct = ioC(S(t, 14.9, 17.3));
+    $("fbari").style.width = `${pct * 100}%`; $("fpct").textContent = `${Math.round(pct * 100)}%`;
+  }
+
+  // ---- Scene G: before / after
+  {
+    const inP = oE(S(t, 17.45, 17.95)), outP = iC(S(t, 19.3, 19.62));
+    const vis = (t > 17.4 && t < 19.7);
+    const tg = t - 17.45 + 2;
+    if (vis) {
+      drawScene($("gc1").getContext("2d"), 860, 484, Math.floor(tg * 30) / 30);
+      drawBlurred($("gc2").getContext("2d"), 860, 484, tg, 1 / 120, 4);
+    }
+    const o = vis * inP * (1 - outP);
+    put($("g1"), 960 - 455 - (1 - inP) * 80, 520, o, 1 - outP * 0.08, outP * 16);
+    put($("g2"), 960 + 455 + (1 - inP) * 80, 520, o, 1 - outP * 0.08, outP * 16);
+    put($("gl1"), 960 - 455, 236, o, 1); put($("gl2"), 960 + 455, 236, o, 1);
+    put($("gcap"), 960, 880, vis * (1 - outP), 1); animWords($("gcap"), t);
+  }
+
+  // ---- Scene H/I: 60 FPS free -> premium 120
+  {
+    const inP = oE(S(t, 19.6, 20.05)), outP = iC(S(t, 25.45, 25.8));
+    const up = ioC(S(t, 23.05, 23.5));                    // number lifts to make room for the badge
+    const count = ioC(S(t, 24.55, 25.3));
+    const n = Math.round(L(60, 120, count));
+    $("hnum").textContent = n;
+    const hit = Math.exp(-(t - 25.3) * 7) * (t > 25.3);
+    const vis = t > 19.5 && t < 25.85;
+    put($("hn"), 960, L(470, 600, up), vis * inP * (1 - outP), L(1.3, 1, inP) * (1 + hit * 0.08) * L(1, 0.9, outP), (1 - inP) * 20 + outP * 14);
+    $("hn").style.textShadow = `0 0 ${80 * hit}px rgba(100,210,255,${hit})`;
+    const pp = (e, ta, x) => { const p = oE(S(t, ta, ta + 0.4)), o = 1 - S(t, 22.95, 23.25); put(e, x, 830 + (1 - p) * 40, vis * p * o, L(0.9, 1, p)); };
+    pp($("hp1"), 21.1, 960 - 330); pp($("hp2"), 21.74, 960 + 170);
+    const i0 = oE(S(t, 23.15, 23.5)), ip = oE(S(t, 23.9, 24.3));
+    put($("i0"), 960, 200, vis * i0 * (1 - outP) * (1 - ip), 1);
+    put($("iprem"), 960, 255, vis * ip * (1 - outP), L(0.7, 1, oB(S(t, 23.9, 24.35))));
+    $("iprem").style.backgroundPosition = `${(t * 60) % 300}% 0`;
+  }
+
+  $("fade").style.opacity = S(t, 29.55, 30);
+};
+window.ready = document.fonts.ready.then(() => true);
+</script>
+</body>
+</html>
