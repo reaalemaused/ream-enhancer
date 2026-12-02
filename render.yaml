@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: ream-enhancer
+    runtime: docker
+    plan: standard          # video processing needs real CPU; the free tier will be very slow
+    healthCheckPath: /healthz
+    envVars:
+      - key: REAM_PREMIUM_CODES
+        sync: false         # set this in the Render dashboard, never in the repo
+      - key: REAM_SECRET
+        generateValue: true
+      - key: REAM_DATA
+        value: /data
+    disk:
+      name: ream-data
+      mountPath: /data
+      sizeGB: 20
