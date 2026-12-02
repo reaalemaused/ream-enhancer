@@ -229,7 +229,7 @@ place(sfx, riser(2.6), 9.3, db(-5))
 place(sfx, impact(2.4), 11.9, db(-6))
 place(sfx, shimmer(3.0, (880.0, 1318.5, 1760.0, 2217.5, 2637.0), 0.035), 11.92, db(-14))
 place(sfx, whoosh(0.45, 500, 6000, 0.5), 12.4, db(-20))
-place(sfx, whoosh(0.6, 300, 3500, 0.5, -1), 13.18, db(-16))
+place(sfx, whoosh(0.6, 300, 3500, 0.5, -1), 13.05, db(-16))
 
 # Scene E: upload
 place(sfx, whoosh(0.5, 600, 5000, 0.8, 1), 13.5, db(-19))
@@ -245,7 +245,7 @@ for f0, tg in [(900, 15.84), (1100, 16.41), (1350, 16.89)]:
 place(sfx, ding(), 17.28, db(-17))
 
 # Scene G: before / after
-place(sfx, whoosh(0.6, 250, 4500, 0.6, -1), 17.35, db(-15))
+place(sfx, whoosh(0.6, 250, 4500, 0.6, -1), 17.45, db(-15))
 place(sfx, shimmer(1.8, (1318.5, 1568.0, 1975.5, 2637.0), 0.05), 17.9, db(-21))
 
 # Scene H/I: 60 FPS -> premium 120

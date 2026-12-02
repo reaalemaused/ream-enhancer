@@ -356,9 +356,10 @@ window.renderFrame = function (t) {
   // ---- Brand: logo + wordmark
   {
     // positions: hero (centre) -> header (top-left) -> end card (centre)
-    const toHead = ioC(S(t, 13.25, 13.75)), toEnd = ioC(S(t, 25.7, 26.25));
+    const toHead = ioC(S(t, 13.15, 13.55)), toEnd = ioC(S(t, 25.7, 26.25));
     const hero = { x: 960, y: 450, s: 1 }, head = { x: 150, y: 92, s: 0.2 }, end = { x: 960, y: 400, s: 0.92 };
-    let lx = L(hero.x, head.x, toHead), ly = L(hero.y, head.y, toHead), ls = L(hero.s, head.s, toHead);
+    const lsP = oC(S(t, 13.1, 13.45));
+    let lx = L(hero.x, head.x, toHead), ly = L(hero.y, head.y, toHead), ls = L(hero.s, head.s, lsP);
     lx = L(lx, end.x, toEnd); ly = L(ly, end.y, toEnd); ls = L(ls, end.s, toEnd);
     const lIn = S(t, 11.88, 11.95), lFade = 1 - S(t, 29.6, 30);
     const pulse = 1 + 0.06 * Math.exp(-(t - 11.9) * 6) * (t > 11.9) + 0.05 * Math.exp(-(t - 26.2) * 6) * (t > 26.2);
@@ -368,7 +369,8 @@ window.renderFrame = function (t) {
 
     const wIn = oE(S(t, 12.45, 13.1));
     const whx = 382, why = 92, whs = 0.33;
-    let wx = L(960, whx, toHead), wy = L(760, why, toHead), ws = L(1, whs, toHead);
+    const wH = ioC(S(t, 13.22, 13.62));
+    let wx = L(960, whx, wH), wy = L(760, why, wH), ws = L(1, whs, wH);
     wx = L(wx, 960, toEnd); wy = L(wy, 690, toEnd); ws = L(ws, 0.9, toEnd);
     const wEnd = oE(S(t, 26.2, 26.9));
     const wo = t < 25.7 ? wIn : (toEnd < 1 ? 1 : 1);
@@ -379,7 +381,7 @@ window.renderFrame = function (t) {
 
   // ---- Scene E: upload
   {
-    const inP = oE(S(t, 13.35, 13.85)), outP = iC(S(t, 14.65, 14.95));
+    const inP = oE(S(t, 13.45, 13.95)), outP = iC(S(t, 14.65, 14.95));
     put($("e"), 960, 590 + (1 - inP) * 60, inP * (1 - outP) * (t < 15), L(0.94, 1, inP) * L(1, 0.92, outP), outP * 16);
     const dp = S(t, 13.55, 14.0);
     const fy = L(-520, 88, oB(dp));
@@ -394,7 +396,7 @@ window.renderFrame = function (t) {
 
   // ---- Scene F: new frames between yours
   {
-    const vis = t > 14.6 && t < 17.75, inP = oE(S(t, 14.7, 15.2)), outP = iC(S(t, 17.35, 17.7));
+    const vis = t > 14.6 && t < 17.65, inP = oE(S(t, 14.7, 15.2)), outP = iC(S(t, 17.3, 17.58));
     const spread = ioC(S(t, 15.25, 15.75));
     for (let k = 0; k < 7; k++) {
       const e = FR[k];
@@ -419,8 +421,8 @@ window.renderFrame = function (t) {
 
   // ---- Scene G: before / after
   {
-    const inP = oE(S(t, 17.45, 17.95)), outP = iC(S(t, 19.3, 19.62));
-    const vis = (t > 17.4 && t < 19.7);
+    const inP = oE(S(t, 17.58, 18.05)), outP = iC(S(t, 19.3, 19.62));
+    const vis = (t > 17.55 && t < 19.7);
     const tg = t - 17.45 + 2;
     if (vis) {
       drawScene($("gc1").getContext("2d"), 860, 484, Math.floor(tg * 30) / 30);
