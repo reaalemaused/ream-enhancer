@@ -9,7 +9,19 @@ WEB = ROOT / "web"
 MAX_VIDEO_MB = int(os.environ.get("REAM_MAX_VIDEO_MB", "500"))
 MAX_PHOTO_MB = int(os.environ.get("REAM_MAX_PHOTO_MB", "50"))
 TTL_HOURS = float(os.environ.get("REAM_TTL_HOURS", "2"))          # uploads + results are deleted after this
-CPU = max(1, int(os.environ.get("REAM_CPUS", str(os.cpu_count() or 2))))
+def _cpus():
+    """CPU count that respects container limits (os.cpu_count() reports the whole host)."""
+    try:
+        q, per = open("/sys/fs/cgroup/cpu.max").read().split()
+        if q != "max": return max(1, round(int(q) / int(per)))
+    except Exception: pass
+    try: return len(os.sched_getaffinity(0))
+    except Exception: return os.cpu_count() or 2
+
+
+CPU = max(1, int(os.environ.get("REAM_CPUS") or _cpus()))
+ALLOWED_ORIGINS = [o.strip() for o in os.environ.get(
+    "REAM_ALLOWED_ORIGINS", "https://reaalemaused.github.io").split(",") if o.strip()]
 PREVIEW_SECONDS = 3.0
 
 VIDEO_EXT = {".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi"}

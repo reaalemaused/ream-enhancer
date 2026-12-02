@@ -4,9 +4,10 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from .config import (DATA, WEB, MAX_VIDEO_MB, MAX_PHOTO_MB, VIDEO_EXT, PHOTO_EXT, KNOWN_UNSUPPORTED, PLANS,
-                     PREVIEW_SECONDS, premium_codes)
+                     PREVIEW_SECONDS, ALLOWED_ORIGINS, premium_codes)
 from . import auth, video, photo, jobs
 
 app = FastAPI(title="Ream Enhancer", docs_url=None, redoc_url=None)
@@ -220,4 +221,6 @@ async def headers(req: Request, call_next):
     return resp
 
 
+app.add_middleware(CORSMiddleware, allow_origins=ALLOWED_ORIGINS, allow_methods=["GET", "POST"],
+                   allow_headers=["Authorization", "Content-Type"], max_age=3600)
 app.mount("/", StaticFiles(directory=WEB, html=True), name="web")

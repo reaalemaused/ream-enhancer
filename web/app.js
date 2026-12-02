@@ -23,12 +23,15 @@
   let toastT;
   function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("is-on"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("is-on"), 4200); }
   function notice(msg) { const n = $("#notice"); if (!msg) { n.hidden = true; return; } n.textContent = msg; n.hidden = false; }
+  // API origin: empty = same server; the GitHub Pages copy points this at the Hugging Face engine
+  const API = ((document.querySelector('meta[name="ream-api"]') || {}).content || "").replace(/\/+$/, "");
+  const U = (p) => (p && p.startsWith("/") ? API + p : p);
   async function api(path, opts = {}) {
     const headers = Object.assign({}, opts.headers || {});
     if (state.token) headers.Authorization = "Bearer " + state.token;
     if (opts.json) { headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(opts.json); }
     let res;
-    try { res = await fetch(path, { method: opts.method || "GET", headers, body: opts.body }); }
+    try { res = await fetch(U(path), { method: opts.method || "GET", headers, body: opts.body }); }
     catch { throw new Error("Can't reach the Ream Enhancer server. Check your connection and try again."); }
     let data = null; try { data = await res.json(); } catch {}
     if (!res.ok) { const e = new Error((data && data.detail) || `Request failed (${res.status})`); e.status = res.status; throw e; }
@@ -37,7 +40,7 @@
 
   // ---------------------------------------------------------------- logo mark with orbiting light
   async function buildMarks() {
-    let L; try { L = await (await fetch("/assets/logo.json")).json(); } catch { return; }
+    let L; try { L = await (await fetch("assets/logo.json")).json(); } catch { return; }
     const r = (L.rot * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r);
     const p = (t) => [L.cx + L.rx * Math.cos(t) * c - L.ry * Math.sin(t) * s, L.cy + L.rx * Math.cos(t) * s + L.ry * Math.sin(t) * c];
     const [ax, ay] = p(Math.PI * 0.08), [bx, by] = p(Math.PI * 1.08);
@@ -197,7 +200,7 @@
     $("#uploadName").textContent = file.name; $("#uploadStage").textContent = "Uploading";
     setRing(0);
     const xhr = new XMLHttpRequest(); state.xhr = xhr;
-    xhr.open("POST", "/api/upload?filename=" + encodeURIComponent(file.name));
+    xhr.open("POST", U("/api/upload?filename=") + encodeURIComponent(file.name));
     if (state.token) xhr.setRequestHeader("Authorization", "Bearer " + state.token);
     xhr.upload.onprogress = (e) => { if (e.lengthComputable) setRing(e.loaded / e.total); };
     xhr.upload.onload = () => { setRing(1); $("#uploadStage").textContent = kind === "video" ? "Analysing video" : "Analysing photo"; };
@@ -230,7 +233,7 @@
       st.append(v);
     } else {
       const img = new Image(); img.alt = "Uploaded photo"; img.src = URL.createObjectURL(file);
-      img.onerror = () => { img.src = m.view_url; };
+      img.onerror = () => { img.src = U(m.view_url); };
       st.append(img);
     }
     const chips = [`<span class="chip"><strong>${m.kind === "video" ? "Video" : "Photo"}</strong></span>`,
@@ -256,7 +259,7 @@
       try { const info = await api(`/api/media/${m.id}`); if (info.view_ready) break; if (info.view_error) { note.textContent = "Preview unavailable in this browser — you can still enhance the file."; return; } } catch { return; }
       await new Promise((r) => setTimeout(r, 1500));
     }
-    note.remove(); v.src = m.view_url;
+    note.remove(); v.src = U(m.view_url);
   }
 
   // ---------------------------------------------------------------- settings + estimate
@@ -357,7 +360,7 @@
     if (j.kind === "video") meta += ` · ${+(+o.fps).toFixed(2)} fps · ${o.codec === "hevc" ? "HEVC" : "H.264"}`;
     meta += ` · ${fmtSize(o.size)}`;
     $("#rMeta").textContent = meta;
-    const dl = $("#rDownload"); dl.href = j.download_url;
+    const dl = $("#rDownload"); dl.href = U(j.download_url);
     dl.textContent = preview ? "Download preview" : "Download";
     $("#rNote").textContent = preview
       ? "This is a 3-second preview from the point you paused the video. Adjust settings and preview again, or export the full video."
@@ -367,7 +370,7 @@
     const ar = `${o.width} / ${o.height}`; A.style.aspectRatio = ar; B.style.aspectRatio = ar;
     if (j.kind === "photo") {
       const a = new Image(), b = new Image();
-      a.src = state.media.view_url; b.src = j.result_url + "?t=" + Date.now(); a.alt = "Original"; b.alt = "Enhanced";
+      a.src = U(state.media.view_url); b.src = U(j.result_url) + "?t=" + Date.now(); a.alt = "Original"; b.alt = "Enhanced";
       A.append(a); B.append(b);
       [A, B].forEach((pane) => pane.onclick = (e) => {
         const zoom = !A.classList.contains("is-zoom");
@@ -377,7 +380,7 @@
       $("#transport").hidden = true;
     } else {
       const a = document.createElement("video"), b = document.createElement("video");
-      a.src = j.original_url; b.src = j.result_url;
+      a.src = U(j.original_url); b.src = U(j.result_url);
       [a, b].forEach((v) => { v.playsInline = true; v.preload = "auto"; v.loop = true; });
       a.muted = true; b.muted = preview;
       b.addEventListener("error", () => { $("#rNote").textContent = "Your browser can't play this file inline (HEVC isn't supported in every browser). Download it to watch."; });

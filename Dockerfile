@@ -12,8 +12,8 @@ COPY server ./server
 COPY web ./web
 
 ENV REAM_DATA=/data PORT=8000
-RUN mkdir -p /data
-VOLUME /data
+# Hugging Face runs the container as a non-root user, so the data folder must be writable
+RUN mkdir -p /data && chmod 777 /data
 EXPOSE 8000
 
 # One worker process: the job queue lives in memory. FFmpeg itself uses every core.

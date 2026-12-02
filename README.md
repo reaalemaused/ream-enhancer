@@ -1,3 +1,14 @@
+---
+title: Ream Enhancer
+emoji: 🎞️
+colorFrom: gray
+colorTo: gray
+sdk: docker
+app_port: 8000
+pinned: false
+short_description: Frame interpolation, upscaling and motion blur
+---
+
 # Ream Enhancer
 
 Video and photo enhancement website. You upload, choose settings, preview, compare
