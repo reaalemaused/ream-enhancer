@@ -204,68 +204,90 @@ def ding():
     return verb(pan(y / np.max(np.abs(y)), 0.15), 0.4)
 
 
-# ------------------------------------------------------------------ place the effects on the timeline
+def liquid_sfx(d=0.9, rising=True, seed=0):
+    """A wet swoosh with bubbly 'blub' pops, for the liquid morph transitions."""
+    r = np.random.default_rng(seed)
+    st = whoosh(d, 180, 2200, 0.6, 1 if rising else -1) * 0.55
+    for k in range(9):
+        at = r.uniform(0.05, d * 0.85)
+        dd = r.uniform(0.05, 0.11)
+        tt = t_(dd)
+        f0 = r.uniform(180, 420) * (1.3 if rising else 1.0)
+        f = f0 * (1 + 2.2 * (tt / dd) ** 1.5)           # rising chirp = water drop
+        y = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.sin(np.pi * tt / dd) ** 2
+        b = pan(y, r.uniform(-0.6, 0.6)) * r.uniform(0.35, 0.8)
+        i = int(at * SR)
+        st[i : i + len(b)] += b[: len(st) - i]
+    return verb(st, 0.25)
+
+
+def swell_grow(d=0.7, seed=3):
+    """Liquid blob swelling from the centre: low bubbly swell plus merging pops."""
+    st = liquid_sfx(d, True, seed)
+    tt = t_(d)
+    sub = np.sin(2 * np.pi * np.cumsum(60 + 90 * (tt / d)) / SR) * (tt / d) ** 2
+    s2 = pan(sub, 0) * 0.5
+    st[: len(s2)] += s2
+    return st
+
+
+# ------------------------------------------------------------------ place the effects on the timeline (v2)
 sfx = np.zeros((N, 2))
+scroll = lambda at, g=-20: place(sfx, whoosh(0.8, 160, 1500, 0.55, 1), at, db(g))
 
-# Scene A: the hook
-place(sfx, whoosh(0.6, 400, 4000, 0.6), 0.55, db(-16))
-place(sfx, shimmer(2.4), 1.5, db(-15))
-place(sfx, whoosh(0.5, 300, 5000, 0.5, -1), 2.45, db(-15))
-place(sfx, impact(1.2, 80, 30, 0.6), 3.52, db(-12))
-place(sfx, glitch(0.14, 1), 3.52, db(-10))
-place(sfx, glitch(0.08, 2), 3.95, db(-12))
-for k, tg in enumerate([3.72, 3.88, 4.1, 4.27]):
+# PAGE 1: the problem
+scroll(0.05, -22)
+place(sfx, shimmer(2.4), 1.27, db(-16))
+scroll(2.1)
+place(sfx, impact(1.2, 80, 30, 0.6), 3.2, db(-12))
+place(sfx, glitch(0.14, 1), 3.2, db(-10))
+place(sfx, glitch(0.08, 2), 3.56, db(-12))
+for k, tg in enumerate([3.75, 3.95, 4.12, 4.3]):
     place(sfx, glitch(0.04, 10 + k), tg, db(-20))
-place(sfx, whoosh(0.7, 250, 3000, 0.55), 4.38, db(-14))
-
-# Scene B: choppy clip
-for k, tg in enumerate([6.0, 6.33, 6.74, 7.0]):
+scroll(4.4)
+place(sfx, glitch(0.06, 5), 5.3, db(-17))
+for k, tg in enumerate([6.05, 6.4, 6.75]):
     place(sfx, glitch(0.11, 20 + k), tg, db(-11))
-place(sfx, powerdown(1.0), 7.15, db(-14))
-place(sfx, whoosh(0.5, 200, 4000, 0.85, -1, reverse=True), 8.3, db(-14))
+place(sfx, powerdown(1.0), 6.95, db(-14))
 
-# Scene C: the turn -> riser -> logo impact
-place(sfx, riser(2.6), 9.3, db(-5))
-place(sfx, impact(2.4), 11.9, db(-6))
-place(sfx, shimmer(3.0, (880.0, 1318.5, 1760.0, 2217.5, 2637.0), 0.035), 11.92, db(-14))
-place(sfx, whoosh(0.45, 500, 6000, 0.5), 12.4, db(-20))
-place(sfx, whoosh(0.6, 300, 3500, 0.5, -1), 13.05, db(-16))
-
-# Scene E: upload
-place(sfx, whoosh(0.5, 600, 5000, 0.8, 1), 13.5, db(-19))
-place(sfx, thud(), 13.93, db(-11))
-place(sfx, pop(700, 350), 13.95, db(-18))
-place(sfx, click(), 14.27, db(-15))
-place(sfx, whoosh(0.5, 300, 4000, 0.5), 14.6, db(-17))
-
-# Scene F: new frames
-place(sfx, whoosh(0.5, 300, 2500, 0.5, 1), 15.22, db(-20))
-for f0, tg in [(900, 15.84), (1100, 16.41), (1350, 16.89)]:
+# liquid 1 -> PAGE 2: the turn
+place(sfx, liquid_sfx(0.95, True, 1), 8.35, db(-11))
+place(sfx, riser(1.7), 10.3, db(-5))
+# liquid 2 (grow) -> PAGE 3: logo
+place(sfx, swell_grow(0.6, 2), 11.42, db(-11))
+place(sfx, impact(2.4), 12.0, db(-6))
+place(sfx, shimmer(3.0, (880.0, 1318.5, 1760.0, 2217.5, 2637.0), 0.035), 12.02, db(-14))
+# liquid 3 (drip) -> PAGE 4: how it works
+place(sfx, liquid_sfx(0.65, False, 3), 13.28, db(-12))
+scroll(13.85, -22)
+place(sfx, whoosh(0.45, 600, 5000, 0.8, 1), 14.1, db(-19))
+place(sfx, thud(), 14.5, db(-11))
+place(sfx, pop(700, 350), 14.52, db(-18))
+place(sfx, click(), 14.82, db(-15))
+scroll(14.95)
+for f0, tg in [(900, 15.72), (1100, 15.96), (1350, 16.36)]:
     place(sfx, pop(f0, f0 * 0.5), tg, db(-12))
-place(sfx, ding(), 17.28, db(-17))
-
-# Scene G: before / after
-place(sfx, whoosh(0.6, 250, 4500, 0.6, -1), 17.45, db(-15))
-place(sfx, shimmer(1.8, (1318.5, 1568.0, 1975.5, 2637.0), 0.05), 17.9, db(-21))
-
-# Scene H/I: 60 FPS -> premium 120
-place(sfx, impact(1.4, 110, 40, 0.8), 19.6, db(-11))
-place(sfx, pop(1000, 600), 21.1, db(-14))
-place(sfx, pop(1200, 700), 21.74, db(-14))
-place(sfx, whoosh(0.5, 400, 3000, 0.5), 22.98, db(-19))
-place(sfx, shimmer(2.0, (1568.0, 1975.5, 2349.3, 3136.0), 0.05), 23.9, db(-15))
-p = np.linspace(0, 1, 13)
-for k, u in enumerate(p[:-1]):
-    # count-up ticks, matching ioC easing between 24.55 and 25.3
-    tg = 24.55 + 0.75 * (np.cbrt(u / 4) if u < 0.5 else 1 - np.cbrt((1 - u) / 4)) * 1.0
+place(sfx, ding(), 16.9, db(-18))
+scroll(16.95)
+place(sfx, shimmer(1.8, (1318.5, 1568.0, 1975.5, 2637.0), 0.05), 17.7, db(-19))
+# liquid 4 -> PAGE 5: 60 / 120
+place(sfx, liquid_sfx(0.8, True, 4), 18.95, db(-11))
+place(sfx, impact(1.4, 110, 40, 0.8), 19.72, db(-11))
+place(sfx, pop(1000, 600), 21.0, db(-14))
+place(sfx, pop(1200, 700), 21.85, db(-14))
+scroll(22.5)
+for k in range(12):
+    u = k / 12
+    tg = 23.66 + 0.77 * (np.cbrt(u / 4) if u < 0.5 else 1 - np.cbrt((1 - u) / 4))
     place(sfx, click(0.03, 3000 + 60 * k), tg, db(-20))
-place(sfx, impact(1.6, 100, 35, 1.0), 25.3, db(-9))
+place(sfx, impact(1.6, 100, 35, 1.0), 24.43, db(-9))
+place(sfx, shimmer(2.0, (1568.0, 1975.5, 2349.3, 3136.0), 0.05), 24.62, db(-15))
+# liquid 5 (grow) -> PAGE 6: end card
+place(sfx, swell_grow(0.6, 5), 25.97, db(-11))
+place(sfx, impact(2.6, 85, 28, 0.5), 26.55, db(-10))
+place(sfx, shimmer(3.2, (659.3, 987.8, 1318.5, 1975.5, 2637.0), 0.05), 26.57, db(-16))
+place(sfx, shimmer(2.0, (1975.5, 2637.0), 0.08), 27.95, db(-23))
 
-# Scene J: end card
-place(sfx, whoosh(0.7, 250, 4000, 0.6, -1), 25.55, db(-15))
-place(sfx, impact(2.6, 85, 28, 0.5), 26.2, db(-10))
-place(sfx, shimmer(3.2, (659.3, 987.8, 1318.5, 1975.5, 2637.0), 0.05), 26.22, db(-16))
-place(sfx, shimmer(2.0, (1975.5, 2637.0), 0.08), 28.45, db(-24))
 
 # ------------------------------------------------------------------ music bed
 def mtof(m):
@@ -292,32 +314,32 @@ def chord(notes, d, a=0.8, r=0.6, bright=1400, gain=0.12):
 
 music = np.zeros((N, 2))
 
-# Part 1 (0 - 11.9): dark, tense pad. Am(add9) and a creeping low drone.
-place(music, chord([45, 52, 57, 59, 64], 9.6, a=1.5, r=2.0, bright=1100, gain=0.2), 0.0)
-dr = t_(8.2)
+# Part 1 (0 - 11.8): calm but uneasy pad, then a low drone + heartbeat under the "problem"
+place(music, chord([45, 52, 57, 59, 64], 9.2, a=1.5, r=2.0, bright=1100, gain=0.2), 0.0)
+dr = t_(7.6)
 drone = np.sin(2 * np.pi * mtof(34) * dr) * 0.5 + np.sin(2 * np.pi * mtof(46) * dr) * 0.25
-drone *= np.minimum(1, dr / 1.0) * np.minimum(1, (8.2 - dr) / 1.5)
-place(music, pan(drone, 0) * 0.28, 3.5)
-heart = np.zeros(int(8.0 * SR))
-for b in np.arange(0, 7.5, 0.75):
+drone *= np.minimum(1, dr / 1.0) * np.minimum(1, (7.6 - dr) / 1.5)
+place(music, pan(drone, 0) * 0.28, 3.2)
+heart = np.zeros(int(5.0 * SR))
+for b in np.arange(0, 4.5, 0.75):
     k = thud(0.3)[:, 0]
     i = int(b * SR)
     heart[i : i + len(k)] += k[: len(heart) - i] * (0.6 if (b / 0.75) % 2 == 0 else 0.35)
-place(music, pan(lp(heart, 300), 0) * 0.45, 4.0)
-# silence before the drop is part of the impact
+place(music, pan(lp(heart, 300), 0) * 0.45, 3.6)
+# brighter pad under "I got a solution for you"
+place(music, chord([50, 57, 62, 64, 69], 3.0, a=0.8, r=0.6, bright=1800, gain=0.12), 8.9)
 
-# Part 2 (11.9 - 30): bright, driving. 120 BPM, Fmaj7 - Am7 - Cmaj7 - G.
-BPM, T0 = 120, 11.9
+# Part 2 (12.0 - 30): bright and driving, 120 BPM, Fmaj7 - Am7 - Cmaj7 - G
+BPM, T0 = 120, 12.0
 beat = 60 / BPM
+bar = 4 * beat
+END = 26.5
 prog = [[53, 57, 60, 64], [57, 60, 64, 67], [48, 55, 59, 64], [55, 59, 62, 67]]
 roots = [41, 45, 48, 43]
-bar = 4 * beat
-END = 26.15
 for k in range(4):
     cs = T0 + k * 2 * bar
     ch = prog[k % 4]
     place(music, verb(chord([n + 12 for n in ch], min(2 * bar + 0.6, END + 0.3 - cs), a=0.25, r=0.8, bright=2600, gain=0.075), 0.3), cs)
-    # plucked 16th arpeggio
     arp = [ch[0], ch[1], ch[2], ch[3], ch[2] + 12, ch[3], ch[1] + 12, ch[2]]
     for s in range(int(2 * bar / (beat / 2))):
         at = cs + s * beat / 2
@@ -327,17 +349,16 @@ for k in range(4):
         tt = t_(0.35)
         pl = (np.sin(2 * np.pi * f * tt) + 0.35 * np.sin(2 * np.pi * 2 * f * tt)) * np.exp(-tt * 14)
         place(music, verb(pan(pl, 0.35 if s % 2 else -0.35), 0.35) * 0.05, at)
-    # bass
     for s in range(8):
         at = cs + s * beat
-        if at >= END - 0.1:
-            break
+        if at >= END - 0.1 or at < 14.0:
+            continue
         tt = t_(beat * 0.9)
         f = mtof(roots[k % 4] - 12)
         b = np.tanh(2 * np.sin(2 * np.pi * f * tt)) * np.minimum(1, tt * 300) * np.exp(-tt * 3)
         place(music, pan(lp(b, 400), 0) * 0.16, at)
 
-# drums: one bar of air after the impact, then kick + hats until the end card
+
 def kick():
     tt = t_(0.35)
     f = 45 + 110 * np.exp(-tt * 30)
@@ -345,21 +366,18 @@ def kick():
     return pan(np.tanh(y * 1.6), 0)
 
 
-def hat(open_=False):
-    tt = t_(0.12 if not open_ else 0.25)
-    y = hp(rng.standard_normal(len(tt)), 7000) * np.exp(-tt * (60 if not open_ else 18))
-    return pan(y, 0.25)
+def hat():
+    tt = t_(0.12)
+    return pan(hp(rng.standard_normal(len(tt)), 7000) * np.exp(-tt * 60), 0.25)
 
 
-t = T0 + bar
-while t < 25.6:
+t = 14.0
+while t < 25.9:
     place(music, kick(), t, 0.42)
     place(music, hat(), t + beat / 2, 0.06)
     t += beat
-# final chord on the end card (Fmaj9 rising)
-place(music, verb(chord([53, 60, 64, 67, 69, 76], 4.2, a=0.05, r=2.5, bright=3200, gain=0.07), 0.4), 26.2)
+place(music, verb(chord([53, 60, 64, 67, 69, 76], 3.8, a=0.05, r=2.5, bright=3200, gain=0.07), 0.4), 26.55)
 
-# fades
 fade = np.ones(N)
 fade[int(29.0 * SR):] = np.linspace(1, 0, N - int(29.0 * SR)) ** 1.5
 music *= fade[:, None]
