@@ -1,10 +1,11 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-mode="server">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
 <meta name="ream-api" content="">
+<meta name="ream-premium" content="">
 <meta name="description" content="Ream Enhancer — frame interpolation, upscaling, motion blur and enhancement for your videos and photos.">
 <title>Ream Enhancer</title>
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -55,7 +56,7 @@
           <span class="choice__sub">JPG, PNG, WEBP</span>
         </button>
       </div>
-      <p class="upload__hint">or drop a file anywhere in this box</p>
+      <p class="upload__hint">or drop a file anywhere in this box<span data-only="browser"> · it stays on your device</span></p>
       <input type="file" id="fileVideo" accept="video/mp4,video/quicktime,video/x-m4v,video/webm,video/x-matroska,video/x-msvideo,.mp4,.mov,.m4v,.webm,.mkv,.avi" hidden>
       <input type="file" id="filePhoto" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" hidden>
     </div>
@@ -115,7 +116,7 @@
     <div class="row">
       <div class="row__label"><span>Resolution</span><small id="resHint">Upscaling uses Lanczos resampling with adaptive sharpening.</small></div>
       <div class="seg" data-setting="resolution">
-        <button data-v="original">Original</button><button data-v="720">720p</button><button data-v="1080">1080p</button><button data-v="1440" data-premium>1440p · 2K</button><button data-v="2160" data-premium>2160p · 4K</button><button data-v="4320" data-premium data-photo-only>4320p · 8K</button>
+        <button data-v="original">Original</button><button data-v="720">720p</button><button data-v="1080">1080p</button><button data-v="1440" data-premium>1440p · 2K</button><button data-v="2160" data-premium>2160p · 4K</button><button data-v="4320" data-premium data-photo-only data-only="server">4320p · 8K</button>
       </div>
     </div>
 
@@ -155,8 +156,10 @@
       <p class="eyebrow">Premium</p>
       <h2 id="premiumTitle">Unlock everything.</h2>
       <ul class="premium__list">
-        <li>Up to 120 FPS</li><li>1440p, 4K video · up to 8K photos</li><li>Advanced enhancement</li>
-        <li>Shutter-accurate motion blur</li><li>HEVC &amp; maximum-bitrate export</li><li>Priority processing · 5-minute videos</li>
+        <li>Up to 120 FPS</li>
+        <li data-only="server">1440p, 4K video · up to 8K photos</li><li data-only="browser">1440p video · 4K photos</li>
+        <li>Advanced enhancement</li><li>Shutter-accurate motion blur</li><li>HEVC &amp; maximum-bitrate export</li>
+        <li data-only="server">Priority processing · 5-minute videos</li><li data-only="browser">Videos up to 60 seconds</li>
       </ul>
     </div>
     <form class="code" id="codeForm" autocomplete="off">
@@ -202,9 +205,16 @@
 
   <footer class="foot reveal">
     <h3>How it works</h3>
-    <p>Everything runs on our server with FFmpeg and OpenCV — nothing here is simulated. Higher frame rates come from motion-compensated interpolation (or frame blending in Fast mode). Upscaling uses Lanczos resampling with adaptive sharpening; it isn't generative AI, so it sharpens and cleans but can't invent detail that was never captured.</p>
-    <p>Smooth interpolation is computationally heavy: expect roughly 5–10 seconds of processing per second of 1080p video, more at higher frame rates and with advanced motion blur. The estimate before you export is a guide.</p>
-    <p>Free: videos up to 60 s, up to 60 FPS and 1080p. Premium: up to 5 minutes, 120 FPS and 4K. Uploads up to 500 MB (videos) or 50 MB (photos). Not supported: HEIC/HEIF, RAW, GIF, TIFF. Uploads and results are deleted automatically after 2 hours.</p>
+    <div data-only="server">
+      <p>Everything runs on our server with FFmpeg and OpenCV — nothing here is simulated. Higher frame rates come from motion-compensated interpolation (or frame blending in Fast mode). Upscaling uses Lanczos resampling with adaptive sharpening; it isn't generative AI, so it sharpens and cleans but can't invent detail that was never captured.</p>
+      <p>Smooth interpolation is computationally heavy: expect roughly 5–10 seconds of processing per second of 1080p video, more at higher frame rates and with advanced motion blur. The estimate before you export is a guide.</p>
+      <p>Free: videos up to 60 s, up to 60 FPS and 1080p. Premium: up to 5 minutes, 120 FPS and 4K. Uploads up to 500 MB (videos) or 50 MB (photos). Not supported: HEIC/HEIF, RAW, GIF, TIFF. Uploads and results are deleted automatically after 2 hours.</p>
+    </div>
+    <div data-only="browser">
+      <p>Everything runs on your own device with FFmpeg compiled to WebAssembly — your files are never uploaded, and nothing here is simulated. Higher frame rates come from motion-compensated interpolation (or frame blending in Fast mode). Upscaling uses Lanczos resampling with adaptive sharpening; it isn't generative AI, so it sharpens and cleans but can't invent detail that was never captured.</p>
+      <p>Speed depends on your phone or computer. Fast blend renders quickly; Smooth motion is heavy and works best on short clips. Keep this tab open while it renders. The first time, the enhancer engine (about 10 MB) downloads once.</p>
+      <p>Free: videos up to 20 s, up to 60 FPS and 1080p. Premium: videos up to 60 s, 120 FPS and 1440p, photos up to 4K. Files up to 300 MB (videos) or 40 MB (photos). Not supported: HEIC/HEIF, RAW, GIF, TIFF.</p>
+    </div>
     <div class="foot__row">
       <p class="foot__brand"><img src="assets/logo.svg" alt="" width="28" height="16"> Ream Enhancer</p>
       <a class="social social--foot" href="https://www.tiktok.com/@reaalema" target="_blank" rel="noopener"><svg class="tt" viewBox="0 0 24 24" aria-hidden="true"><path d="M16.6 5.82A4.28 4.28 0 0 1 15.54 3h-3.09v12.4a2.59 2.59 0 1 1-1.84-2.48V9.78a5.73 5.73 0 1 0 4.93 5.67V9.01a7.35 7.35 0 0 0 4.3 1.38V7.3a4.3 4.3 0 0 1-3.24-1.48z"/></svg><span>Follow <strong>@reaalema</strong> on TikTok</span></a>
@@ -213,6 +223,7 @@
 </main>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="local.js" defer></script>
 <script src="app.js" defer></script>
 </body>
 </html>

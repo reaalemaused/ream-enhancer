@@ -139,7 +139,8 @@ class JobIn(BaseModel):
 def estimate(body: JobIn, req: Request):
     m = get_media(body.media_id); plan = plan_of(req)
     r, errs = video.resolve(m["meta"], body.settings, PLANS[plan], m["kind"])
-    out = dict(plan=plan, errors=errs, width=r["width"], height=r["height"], capped=r.get("capped", False))
+    cap = PLANS[plan]["max_short_side_photo" if m["kind"] == "photo" else "max_short_side_video"]
+    out = dict(plan=plan, errors=errs, width=r["width"], height=r["height"], capped=r.get("capped", False), cap=cap)
     if m["kind"] == "video":
         cf = video.cost_factor(m["meta"], r)
         from .config import CPU

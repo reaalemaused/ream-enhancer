@@ -347,3 +347,7 @@ input[type="range"]:active::-webkit-slider-thumb { transform: scale(1.12); }
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
   html { scroll-behavior: auto; }
 }
+
+/* hosting mode: server (FastAPI) vs browser (static, processing on the visitor's device) */
+html:not([data-mode="browser"]) [data-only="browser"],
+html[data-mode="browser"] [data-only="server"] { display: none !important; }

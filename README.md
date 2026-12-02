@@ -21,6 +21,38 @@ server/   FastAPI backend (API, job queue, processing, premium auth)
 web/      Front end (vanilla HTML/CSS/JS, served by the backend)
 ```
 
+## Two editions
+
+| | **Free edition (GitHub Pages)** | **Server edition (Docker)** |
+|---|---|---|
+| Hosting cost | $0 | a server with real CPU |
+| Where processing runs | the visitor's phone or computer (FFmpeg WebAssembly) | your server (native FFmpeg + OpenCV) |
+| Uploads | none: files never leave the device | streamed to the server |
+| Premium codes | Supabase Edge Function (`supabase/functions/premium`) | FastAPI (`REAM_PREMIUM_CODES`) |
+| Limits | Free 20 s / 60 FPS / 1080p · Premium 60 s / 120 FPS / 1440p video, 4K photos | Free 60 s / 60 FPS / 1080p · Premium 5 min / 120 FPS / 4K |
+
+Both editions share the same `web/` front end. `<html data-mode="browser">` switches it to the in-browser engine (`web/local.js`).
+
+### Free edition: publish to GitHub Pages
+
+```sh
+tools/build_pages.sh site     # copies web/ into site/ and switches it to browser mode
+```
+
+Push the contents of `site/` to the `gh-pages` branch. Then in the GitHub repo choose
+**Settings → Pages → Deploy from a branch → gh-pages / (root)**.
+
+### Managing premium codes (free edition)
+
+Codes live in your Supabase project, in the private `ream` schema, and are never in the website:
+
+- **Add a code:** Supabase dashboard → Table Editor → schema `ream` → `premium_codes` → Insert row.
+  Type the code in CAPITALS, for example `REAM-ABCD-1234`.
+- **Disable a code:** set `active` to false. Tokens already issued stay valid until they expire (30 days).
+- **Sign everyone out of Premium:** change the `token_secret` row in `ream.app_config` to a new long random value.
+- Free Supabase projects pause after a week without traffic. If Premium stops working, open the project in the
+  dashboard and choose **Restore**. Free features keep working either way.
+
 ## Run locally
 
 You need Python 3.10+ and FFmpeg (`brew install ffmpeg` or `sudo apt install ffmpeg`).

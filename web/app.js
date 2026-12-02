@@ -1,4 +1,5 @@
-/* Ream Enhancer front end. No premium logic lives here: the server validates codes and enforces every limit. */
+/* Ream Enhancer front end. No premium codes live here: they are validated on a server (FastAPI or a Supabase
+   Edge Function). In "browser" mode (static hosting) processing runs on the visitor's device via local.js. */
 (() => {
   "use strict";
   const $ = (s, el = document) => el.querySelector(s);
@@ -26,7 +27,9 @@
   // API origin: empty = same server; the GitHub Pages copy points this at the Hugging Face engine
   const API = ((document.querySelector('meta[name="ream-api"]') || {}).content || "").replace(/\/+$/, "");
   const U = (p) => (p && p.startsWith("/") ? API + p : p);
+  const LOCAL = document.documentElement.dataset.mode === "browser" ? window.ReamLocal : null;
   async function api(path, opts = {}) {
+    if (LOCAL) return LOCAL.api(path, { method: opts.method || "GET", json: opts.json || null, token: state.token });
     const headers = Object.assign({}, opts.headers || {});
     if (state.token) headers.Authorization = "Bearer " + state.token;
     if (opts.json) { headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(opts.json); }
@@ -159,7 +162,7 @@
     $("#pickPhoto").addEventListener("click", () => fp.click());
     [fv, fp].forEach((inp) => inp.addEventListener("change", () => { if (inp.files[0]) startUpload(inp.files[0]); inp.value = ""; }));
     $("#replaceBtn").addEventListener("click", () => { resetMedia(); });
-    $("#uploadCancel").addEventListener("click", () => { if (state.xhr) state.xhr.abort(); });
+    $("#uploadCancel").addEventListener("click", () => { if (state.xhr) state.xhr.abort(); if (LOCAL) { state.uploadTok = null; resetMedia(); } });
     let depth = 0;
     card.addEventListener("dragenter", (e) => { e.preventDefault(); depth++; card.classList.add("is-drag"); });
     card.addEventListener("dragover", (e) => e.preventDefault());
@@ -197,8 +200,15 @@
     if (file.size > max) return notice(`This ${kind} is ${fmtSize(file.size)}. The limit is ${fmtSize(max)}.`);
     $("#uploadIdle").hidden = true; $("#mediaReady").hidden = true; $("#uploadBusy").hidden = false;
     $("#result").hidden = true; $("#progress").hidden = true;
-    $("#uploadName").textContent = file.name; $("#uploadStage").textContent = "Uploading";
+    $("#uploadName").textContent = file.name; $("#uploadStage").textContent = LOCAL ? "Opening file" : "Uploading";
     setRing(0);
+    if (LOCAL) {                                      // nothing is uploaded: the file stays on this device
+      const tok = state.uploadTok = {};
+      LOCAL.upload(file, setRing, (t) => { $("#uploadStage").textContent = t; })
+        .then((m) => { if (state.uploadTok === tok) mediaReady(m, file); })
+        .catch((e) => { if (state.uploadTok === tok) { resetMedia(); notice(e.message); } });
+      return;
+    }
     const xhr = new XMLHttpRequest(); state.xhr = xhr;
     xhr.open("POST", U("/api/upload?filename=") + encodeURIComponent(file.name));
     if (state.token) xhr.setRequestHeader("Authorization", "Bearer " + state.token);
@@ -295,8 +305,10 @@
       if (state.kind === "video") {
         h += ` · <strong>${+(+r.fps).toFixed(2)} fps</strong> · export about <strong>${fmtTime(r.eta_export)}</strong> · 3-second preview about <strong>${fmtTime(Math.max(3, r.eta_preview))}</strong>`;
       }
-      if (r.capped) h += `<span class="warn">Your ${state.kind} is larger than 1080p; the Free plan exports at 1080p. Premium keeps full resolution.</span>`;
-      if (r.too_long) h += `<span class="warn">This video is ${clock(state.media.meta.duration)} long. Your plan exports up to ${r.max_seconds} seconds${state.plan === "free" ? " — Premium allows up to 5 minutes" : ""}. You can still preview it.</span>`;
+      const cap = r.cap || 1080, premSec = ((state.config.plans || {}).premium || {}).max_video_seconds || 300;
+      const premLen = premSec >= 120 ? `${premSec / 60} minutes` : `${premSec} seconds`;
+      if (r.capped) h += `<span class="warn">Your ${state.kind} is larger than ${cap}p; your plan exports at ${cap}p.${state.plan === "free" ? " Premium allows higher resolutions." : ""}</span>`;
+      if (r.too_long) h += `<span class="warn">This video is ${clock(state.media.meta.duration)} long. Your plan exports up to ${r.max_seconds} seconds${state.plan === "free" ? ` — Premium allows up to ${premLen}` : ""}. You can still preview it.</span>`;
       if (r.errors && r.errors.length) h += `<span class="warn">${r.errors.join(" ")}</span>`;
       sum.innerHTML = h;
       $("#exportBtn").disabled = !!(r.too_long || (r.errors && r.errors.length));
@@ -361,6 +373,7 @@
     meta += ` · ${fmtSize(o.size)}`;
     $("#rMeta").textContent = meta;
     const dl = $("#rDownload"); dl.href = U(j.download_url);
+    if (j.filename) dl.download = j.filename; else dl.setAttribute("download", "");
     dl.textContent = preview ? "Download preview" : "Download";
     $("#rNote").textContent = preview
       ? "This is a 3-second preview from the point you paused the video. Adjust settings and preview again, or export the full video."
