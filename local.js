@@ -202,7 +202,7 @@
   function localExp(token) { try { return JSON.parse(atob(token.split(".")[0].replace(/-/g, "+").replace(/_/g, "/"))).exp || 0; } catch { return 0; } }
   async function planFor(token) {
     if (!token) return "free";
-    if (planOf.has(token)) return planOf.get(token);
+    if (planOf.has(token) && (planOf.get(token) === "free" || localExp(token) > Date.now() / 1000)) return planOf.get(token);
     try { const r = await premiumCall({ action: "check", token }); planOf.set(token, r.plan === "premium" ? "premium" : "free"); }
     catch { return localExp(token) > Date.now() / 1000 ? "premium" : "free"; }   // offline: trust until expiry
     return planOf.get(token);
