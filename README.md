@@ -26,12 +26,17 @@ web/      Front end (vanilla HTML/CSS/JS, served by the backend)
 | | **Free edition (GitHub Pages)** | **Server edition (Docker)** |
 |---|---|---|
 | Hosting cost | $0 | a server with real CPU |
-| Where processing runs | the visitor's phone or computer (FFmpeg WebAssembly) | your server (native FFmpeg + OpenCV) |
+| Where processing runs | the visitor's phone or computer (graphics chip via WebGL2 + WebCodecs; FFmpeg WebAssembly fallback) | your server (native FFmpeg + OpenCV) |
 | Uploads | none: files never leave the device | streamed to the server |
 | Premium codes | Supabase Edge Function (`supabase/functions/premium`) | FastAPI (`REAM_PREMIUM_CODES`) |
 | Limits | Free 20 s / 60 FPS / 1080p · Premium 60 s / 120 FPS / 1440p video, 4K photos | Free 60 s / 60 FPS / 1080p · Premium 5 min / 120 FPS / 4K |
 
 Both editions share the same `web/` front end. `<html data-mode="browser">` switches it to the in-browser engine (`web/local.js`).
+
+In the free edition, videos run on the graphics-chip engine (`web/gpu.js`): hardware decoding and encoding through
+[Mediabunny](https://mediabunny.dev) (MPL-2.0, vendored unmodified in `web/vendor/mediabunny`) and the enhancement,
+scaling, frame blending and motion blur as WebGL2 shaders. Smooth-motion interpolation, photos, and files or devices
+the graphics chip can't handle use FFmpeg WebAssembly (`web/vendor/core`) instead, downloaded only when needed.
 
 ### Free edition: publish to GitHub Pages
 
