@@ -106,7 +106,7 @@
         </div>
       </div>
       <div class="row">
-        <div class="row__label"><span>Interpolation</span><small>Smooth tracks motion between frames. Fast blends frames and renders quickly.</small></div>
+        <div class="row__label"><span>Interpolation</span><small>Smooth tracks motion between frames. Fast blends frames and renders quickly<span data-only="browser"> on your graphics chip</span>.</small></div>
         <div class="seg" data-setting="interpolation">
           <button data-v="smooth">Smooth motion</button><button data-v="fast">Fast blend</button>
         </div>
@@ -211,8 +211,8 @@
       <p>Free: videos up to 60 s, up to 60 FPS and 1080p. Premium: up to 5 minutes, 120 FPS and 4K. Uploads up to 500 MB (videos) or 50 MB (photos). Not supported: HEIC/HEIF, RAW, GIF, TIFF. Uploads and results are deleted automatically after 2 hours.</p>
     </div>
     <div data-only="browser">
-      <p>Everything runs on your own device with FFmpeg compiled to WebAssembly — your files are never uploaded, and nothing here is simulated. Higher frame rates come from motion-compensated interpolation (or frame blending in Fast mode). Upscaling uses Lanczos resampling with adaptive sharpening; it isn't generative AI, so it sharpens and cleans but can't invent detail that was never captured.</p>
-      <p>Speed depends on your phone or computer. Fast blend renders quickly; Smooth motion is heavy and works best on short clips. Keep this tab open while it renders. The first time, the enhancer engine (about 30 MB) downloads once.</p>
+      <p>Everything runs on your own device — your files are never uploaded, and nothing here is simulated. Videos use your device's graphics chip and video hardware where it can (WebGL and WebCodecs), with FFmpeg compiled to WebAssembly as the fallback. Higher frame rates come from motion-compensated interpolation (or frame blending in Fast mode). Upscaling uses Lanczos resampling with adaptive sharpening; it isn't generative AI, so it sharpens and cleans but can't invent detail that was never captured.</p>
+      <p>Speed depends on your phone or computer. Fast blend, motion blur, upscaling and enhancement run on the graphics chip and are quick; Smooth motion runs on the processor, is heavy and works best on short clips. Keep this tab open while it renders. Smooth motion, photos and some file types need a one-time engine download (about 30 MB).</p>
       <p>Free: videos up to 20 s, up to 60 FPS and 1080p. Premium: videos up to 60 s, 120 FPS and 1440p, photos up to 4K. Files up to 300 MB (videos) or 40 MB (photos). Not supported: HEIC/HEIF, RAW, GIF, TIFF.</p>
     </div>
     <div class="getcode">

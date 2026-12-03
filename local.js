@@ -27,6 +27,19 @@
   const uid = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
   const even = (x) => Math.max(2, Math.round(x / 2) * 2);
 
+  // ------------------------------------------------------------------ graphics-chip engine (gpu.js)
+  let gpuP = null;
+  const gpu = () => gpuP || (gpuP = import(new URL("gpu.js", document.baseURI).href)
+    .then((G) => (G.available() ? G : null)).catch((e) => { console.warn("Graphics-chip engine unavailable:", e); return null; }));
+  // The GPU engine handles everything except Smooth-motion interpolation, if this device can encode the output.
+  async function gpuFor(m, r) {
+    if (m.kind !== "video" || !m.meta.gpu) return null;
+    const G = await gpu(); if (!G) return null;
+    const needsInterp = r.blur && r.blur_mode === "advanced" ? m.meta.fps < r.fps * (r.fps <= 60 ? 4 : 2) - 0.5 : r.fps > m.meta.fps + 0.5;
+    if (needsInterp && r.interp === "smooth") return null;
+    return (await G.canEncode(r.codec, r.width, r.height)) ? G : null;
+  }
+
   // ------------------------------------------------------------------ FFmpeg (WebAssembly)
   let ff = null, ffLoading = null, wasmURL = null, mounted = null, cancelling = false;
   let onLog = null, onLoad = null; const logs = [];
@@ -69,6 +82,7 @@
   }
   async function run(args, dur, onP) {
     const f = await engine();
+    if (cancelling) throw new Cancelled();
     logs.length = 0;
     onLog = dur && onP ? (m) => { const t = /time=\s*(-?\d+):(\d+):([\d.]+)/.exec(m); if (t) onP(Math.max(0, Math.min(1, (+t[1] * 3600 + +t[2] * 60 + +t[3]) / dur))); } : null;
     let rc;
@@ -178,7 +192,14 @@
       return ["-c:v", "libx265", "-preset", "ultrafast", "-crf", r.max_bitrate ? "20" : "24", "-tag:v", "hvc1", "-x265-params", "log-level=error:pools=none:frame-threads=1"];
     return ["-c:v", "libx264", "-preset", "veryfast", "-crf", r.max_bitrate ? "15" : "18", "-profile:v", "high"];
   }
-  function costSeconds(meta, r, seconds) {          // calibrated on a desktop browser; phones x2.5
+  function costSeconds(meta, r, seconds, onGpu) {   // FFmpeg path calibrated on a desktop browser; phones x2.5
+    if (onGpu) {                                      // hardware decode/encode + shaders: rough, per frame
+      const outMP = (r.width * r.height) / 1e6, srcMP = (meta.width * meta.height) / 1e6;
+      let ms = r.fps * seconds * (1.5 + 2.5 * outMP) + meta.fps * seconds * (1 + 1.5 * srcMP);
+      if (r.quality === "advanced") ms *= 1.2;
+      if (r.blur && r.blur_mode === "advanced") ms *= 1.15;
+      return (ms / 1000) * (MOBILE ? 2 : 1) + 1;
+    }
     const outMP = (r.width * r.height) / 1e6, srcMP = (meta.width * meta.height) / 1e6;
     let ms = 0.07 * outMP * r.fps * seconds * 1000 + 0.012 * srcMP * meta.fps * seconds * 1000;
     let tf = r.fps; if (r.blur && r.blur_mode === "advanced") tf *= r.fps <= 60 ? 4 : 2;
@@ -221,8 +242,36 @@
   }
   const setJ = (j, p, s) => { if (p != null) j.progress = Math.max(j.progress, Math.min(1, p)); if (s) j.stage = s; };
 
+  async function runVideoGpu(j, G) {
+    const m = j.media, r = j.r; j.abort = new AbortController(); j.gpu = true;
+    const signal = j.abort.signal;
+    if (j.mode === "preview") {
+      const dur = Math.min(PREVIEW_SECONDS, m.meta.duration), start = Math.max(0, Math.min(j.preview_start || 0, m.meta.duration - dur));
+      setJ(j, 0.03, "Rendering preview on your graphics chip");
+      const enh = await G.enhance(m.file, m.meta, { ...r, codec: "h264" }, { start, end: start + dur, audio: false, signal, onProgress: (p) => setJ(j, 0.03 + 0.85 * p) });
+      setJ(j, 0.9, "Preparing comparison");
+      const orig = await G.transcode(m.file, { start, end: start + dur, signal });
+      j.originalUrl = URL.createObjectURL(orig);
+      return { blob: enh, codec: "h264" };
+    }
+    setJ(j, 0.02, "Enhancing on your graphics chip");
+    const blob = await G.enhance(m.file, m.meta, r, { audio: m.meta.has_audio, signal, onProgress: (p) => setJ(j, 0.02 + 0.96 * p) });
+    setJ(j, 0.99, "Finalising");
+    return { blob, codec: r.codec };
+  }
+
   async function runVideo(j) {
     const m = j.media, r = j.r, src = "/in/" + m.file.name, vf = buildFilters(m.meta, r);
+    const G = await gpuFor(m, j.mode === "preview" ? { ...r, codec: "h264" } : r);
+    if (G) {
+      try { return await runVideoGpu(j, G); }
+      catch (e) {
+        if (e instanceof Cancelled || cancelling) throw new Cancelled();
+        console.warn("Graphics-chip engine failed; using the FFmpeg engine instead.", e);
+        j.gpu = false; j.abort = null; j.progress = 0.02; j.started = Date.now(); setJ(j, null, "Switching to compatibility mode");
+      }
+    }
+    if (!ff) { setJ(j, null, "Loading the enhancer · one-time download"); await engine(); setJ(j, null, "Enhancing on this device"); }
     await mount(m.file);
     if (j.mode === "preview") {
       const dur = Math.min(PREVIEW_SECONDS, m.meta.duration), start = Math.max(0, Math.min(j.preview_start || 0, m.meta.duration - dur));
@@ -302,9 +351,14 @@
   }
 
   async function makeViewable(m) {                   // H.264 copy when the browser can't play the original codec
+    const [w, h] = Math.min(m.meta.width, m.meta.height) > 720 ? outSize(m.meta.width, m.meta.height, 720) : [even(m.meta.width), even(m.meta.height)];
+    const G = m.meta.gpu ? await gpu() : null;
+    if (G) {
+      try { const b = await serial(() => G.transcode(m.file, { width: w, height: h })); m.view_url = URL.createObjectURL(b); return; }
+      catch (e) { console.warn("Graphics-chip preview copy failed; using FFmpeg.", e); }
+    }
     await serial(async () => {
       await mount(m.file);
-      const [w, h] = Math.min(m.meta.width, m.meta.height) > 720 ? outSize(m.meta.width, m.meta.height, 720) : [even(m.meta.width), even(m.meta.height)];
       await run(["-i", "/in/" + m.file.name, "-vf", `scale=${w}:${h},format=yuv420p`, "-c:v", "libx264", "-preset", "ultrafast", "-crf", "20", "-an", "/work/view.mp4"]);
       m.view_url = URL.createObjectURL(await take("/work/view.mp4", "video/mp4"));
     });
@@ -333,10 +387,11 @@
       const m = MEDIA.get(json && json.media_id); if (!m) throw new HttpError(404, "Please choose the file again.");
       const plan = await planFor(token), L = PLANS[plan];
       const [r, errs] = resolve(m.meta, (json && json.settings) || {}, L, m.kind);
+      const onGpu = !!(await gpuFor(m, r)), onGpuPreview = r.codec === "h264" ? onGpu : !!(await gpuFor(m, { ...r, codec: "h264" }));
       if (p === "/api/estimate") {
         const out = { plan, errors: errs, width: r.width, height: r.height, capped: r.capped, cap: r.cap };
-        if (m.kind === "video") Object.assign(out, { fps: r.fps, eta_export: Math.round(3 + costSeconds(m.meta, r, m.meta.duration)),
-          eta_preview: Math.round(2 + costSeconds(m.meta, r, Math.min(PREVIEW_SECONDS, m.meta.duration)) * 1.25),
+        if (m.kind === "video") Object.assign(out, { fps: r.fps, gpu: onGpu, eta_export: Math.round(3 + costSeconds(m.meta, r, m.meta.duration, onGpu)),
+          eta_preview: Math.round(2 + costSeconds(m.meta, r, Math.min(PREVIEW_SECONDS, m.meta.duration), onGpuPreview) * 1.25),
           too_long: m.meta.duration > L.max_video_seconds + 0.5, max_seconds: L.max_video_seconds });
         else out.eta_export = Math.round(2 + (r.width * r.height) / 1e6 * 0.6 * SPEED);
         return out;
@@ -347,7 +402,7 @@
       if (m.kind === "video" && mode === "export" && m.meta.duration > L.max_video_seconds + 0.5)
         throw new HttpError(403, `In the browser your plan exports videos up to ${L.max_video_seconds} seconds. This video is ${Math.round(m.meta.duration)} seconds.` + (plan === "free" ? ` Premium allows up to ${PLANS.premium.max_video_seconds} seconds.` : ""));
       if (current || JOBS.size && [...JOBS.values()].some((x) => x.status === "queued")) throw new HttpError(409, "Another job is still running. Wait for it to finish or cancel it.");
-      const est = m.kind === "video" ? costSeconds(m.meta, r, mode === "preview" ? Math.min(PREVIEW_SECONDS, m.meta.duration) : m.meta.duration) : 3;
+      const est = m.kind === "video" ? costSeconds(m.meta, r, mode === "preview" ? Math.min(PREVIEW_SECONDS, m.meta.duration) : m.meta.duration, mode === "preview" ? onGpuPreview : onGpu) * (mode === "preview" ? 1.25 : 1) : 3;
       const j = { id: uid(), media: m, mode, r, preview_start: +json.preview_start || 0, status: "queued", progress: 0, stage: "Starting",
         error: null, estimate: est, created: Date.now() };
       JOBS.set(j.id, j); serial(() => runJob(j));
@@ -357,7 +412,11 @@
       const j = JOBS.get(mm[1]); if (!j) throw new HttpError(404, "Job not found.");
       if (mm[2]) {
         if (j.status === "queued") { j.status = "cancelled"; j.stage = "Cancelled"; }
-        else if (j.status === "processing" && ff) { cancelling = true; const f = ff; ff = null; mounted = null; f.terminate(); }
+        else if (j.status === "processing") {
+          cancelling = true;
+          if (j.abort) j.abort.abort();
+          if (!j.gpu && ff) { const f = ff; ff = null; mounted = null; f.terminate(); }
+        }
       }
       return publicJob(j);
     }
@@ -372,9 +431,15 @@
     const id = uid();
     let meta;
     if (kind === "video") {
-      if (!ff) { onStage("Loading the enhancer · one-time download"); await engine((p) => onRing(p)); }
-      onRing(1); onStage("Reading video");
-      meta = await serial(() => probeVideo(safe));
+      onStage("Reading video");
+      const G = await gpu();
+      meta = G ? await G.probe(safe).catch(() => null) : null;
+      if (!meta) {                                    // formats/codecs the graphics chip can't read: FFmpeg engine
+        if (!ff) { onStage("Loading the enhancer · one-time download"); await engine((p) => onRing(p)); }
+        onStage("Reading video");
+        meta = await serial(() => probeVideo(safe));
+      }
+      onRing(1);
       if (meta.duration > 600) throw new HttpError(413, "Videos longer than 10 minutes aren't supported.");
       if (Math.max(meta.width, meta.height) > 4096) throw new HttpError(413, "Videos above 4K aren't supported in the browser.");
     } else {
@@ -390,7 +455,11 @@
   }
 
   // start fetching the engine as soon as someone reaches for an upload button
-  addEventListener("pointerdown", (e) => { if (e.target.closest && e.target.closest("#pickVideo, #pickPhoto, #upload")) engine().catch(() => {}); }, { passive: true });
+  addEventListener("pointerdown", (e) => {
+    const t = e.target.closest && e.target.closest("#pickVideo, #pickPhoto, #upload"); if (!t) return;
+    if (t.id === "pickPhoto") engine().catch(() => {});
+    else gpu().then((G) => { if (!G) engine().catch(() => {}); });
+  }, { passive: true });
 
   window.ReamLocal = { api, upload };
 })();
