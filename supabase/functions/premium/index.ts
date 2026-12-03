@@ -2,7 +2,7 @@
 // Codes live only in the private `ream` schema; the website never sees them.
 //   POST {action:"verify", code}  -> {ok, token, expires, plan}   (rate limited per IP)
 //   POST {action:"check",  token} -> {plan, expires}
-// Each code works for `hours` (default 300) counted from the first time anyone enters it.
+// Each code works for `hours` (default 720 = 30 days) counted from the first time anyone enters it.
 // Premium ends on every device when the code runs out or is set inactive.
 import postgres from "npm:postgres@3.4.5";
 

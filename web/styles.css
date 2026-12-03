@@ -302,6 +302,14 @@ input[type="range"]:active::-webkit-slider-thumb { transform: scale(1.12); }
 .foot p { margin: 0 0 12px; max-width: 760px; }
 .foot__brand { display: flex; align-items: center; gap: 8px; margin: 0 !important; color: var(--fg-2); }
 .foot__row { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-top: 26px; }
+.getcode { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-top: 30px; padding: 22px 24px; border: 1px solid var(--line-2); border-radius: 22px; background: var(--glass); }
+.getcode .getcode__title { margin: 0 0 4px; color: var(--fg); font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
+.getcode .getcode__text { margin: 0; color: var(--fg-2); font-size: 14px; }
+.getcode__text strong { color: var(--fg); font-weight: 600; }
+.getcode__btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex: none; padding: 11px 20px; border-radius: 999px; background: var(--fg); color: #000; font-size: 14px; font-weight: 600; text-decoration: none; transition: transform 0.25s var(--ease), opacity 0.25s var(--ease); }
+.getcode__btn:hover { opacity: 0.88; }
+.getcode__btn:active { transform: scale(0.97); }
+.getcode__btn .tt { width: 16px; height: 16px; fill: currentColor; }
 .social { display: inline-flex; align-items: center; gap: 7px; color: var(--fg-2); text-decoration: none; font-size: 13px; transition: color 0.25s var(--ease), opacity 0.25s var(--ease); }
 .social:hover { color: var(--fg); }
 .social .tt { width: 15px; height: 15px; fill: currentColor; flex: none; }
@@ -328,6 +336,7 @@ input[type="range"]:active::-webkit-slider-thumb { transform: scale(1.12); }
   .nav__link { display: none; }
   .social > span { display: none; }
   .social--foot > span { display: inline; }
+  .getcode { flex-direction: column; align-items: stretch; text-align: center; padding: 22px 18px; }
   .hero { padding: 128px 0 44px; }
   .card { padding: 24px 20px; border-radius: 24px; }
   .upload { padding: 16px; min-height: 0; }

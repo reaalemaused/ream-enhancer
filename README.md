@@ -48,7 +48,7 @@ Codes live in your Supabase project, in the private `ream` schema, and are never
 
 - **Add a code:** Supabase dashboard → Table Editor → schema `ream` → `premium_codes` → Insert row.
   Type the code in CAPITALS, for example `REAM-ABCD-1234`.
-- **How long a code lasts:** each code works for **300 hours** (12.5 days), counted from the first time
+- **How long a code lasts:** each new code works for **720 hours** (30 days), counted from the first time
   anyone enters it. Change the `hours` column to give a code a different length. `first_used_at` fills
   in by itself on first use; clear it to restart that code's clock. When the time is up, Premium ends on
   every device that used the code and the site says "That code has expired."
