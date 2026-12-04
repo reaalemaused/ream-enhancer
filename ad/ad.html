@@ -379,8 +379,8 @@ const press = (a, b, sound = "click") => { presses.push([mod(a, P), mod(b, P)]);
 
 /* ---- bar 1: drop zone (0–2 s) ---- */
 state(T(17, 4, 1), 560, 360, 34);            // formed at 33.75 (wraps into bar 1)
-cur(T(18, 2, 1) - 0.15, 600, 470);          // 34.6: cursor leaves to fetch the file
-cur(T(18, 3, 1), 330, 250);                  // 35.25: back at the frame edge, carrying it
+cur(T(18, 2, 1) - 0.15, 330, 270);          // 34.6: cursor heads for the corner
+cur(T(18, 3, 1), 120, 130);                  // 35.25: the file slides in under it; carried toward the zone
 cur(T(1, 1, 0), 36, 34);                    // 0.0: comes in with the file
 cur(T(1, 2, 1), 6, 10);
 press(T(18, 3, 0), T(1, 3, 0), "grab");     // file held from 35.0, released on beat 3
@@ -604,6 +604,7 @@ function seek(T0, TF) {
   {
     const on = inW(t, T(18, 3, 0) - 0.01, T(1, 3, 1));
     let gx = cx + 18, gy = cy + 22, gs = 1, go = 1, rot = -4;
+    if (inW(t, T(18, 3, 0), T(1, 3, 0))) gx += 300 * (1 - S(mod(t - T(18, 3, 0), P), FAST)); // slides in from the edge when grabbed
     if (inW(t, T(1, 3, 0), T(1, 3, 1))) { const k = smooth(mod(t - T(1, 3, 0), P) / 0.22); gx = lerp(curX.v(T(1, 3, 0)) + 18, -105, k); gy = lerp(curY.v(T(1, 3, 0)) + 22, -34, k); gs = 1 - 0.55 * k; go = 1 - k; rot = -4 * (1 - k); }
     css(ghost, { visibility: on ? "visible" : "hidden", opacity: go.toFixed(3), transform: `translate(${px(gx)},${px(gy)}) rotate(${rot}deg) scale(${gs.toFixed(3)})` });
   }
