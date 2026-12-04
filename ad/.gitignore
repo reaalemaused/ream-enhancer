@@ -1,0 +1,4 @@
+# Renders and third-party music are not committed (licences do not allow redistribution)
+out/
+music/
+music-previews/

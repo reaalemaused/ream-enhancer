@@ -1,0 +1,819 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Ream Enhancer — ad</title>
+<style>
+@font-face{font-family:"Geist";src:url(fonts/Geist-Variable.woff2) format("woff2");font-weight:100 900}
+@font-face{font-family:"GeistMono";src:url(fonts/GeistMono-Variable.woff2) format("woff2");font-weight:100 900}
+@font-face{font-family:"GeistPixel";src:url(fonts/GeistPixel-Square.woff2) format("woff2")}
+html,body{margin:0;width:1440px;height:1440px;overflow:hidden;background:#F3EEE4}
+body{font-family:"Geist",sans-serif;color:#0E0E0E;-webkit-font-smoothing:antialiased;font-feature-settings:"tnum" 1}
+.a{position:absolute;left:0;top:0}
+#world{position:absolute;left:720px;top:720px;width:0;height:0;transform-origin:0 0}
+#shape{position:absolute;overflow:hidden;box-sizing:border-box}
+.content{position:absolute;left:0;top:0}
+.t{white-space:nowrap;line-height:1}
+.mono{font-family:"GeistMono",monospace}
+svg{overflow:visible;display:block}
+.ic{fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round}
+</style>
+</head>
+<body>
+<div id="world"></div>
+<div id="hud"></div>
+<script>
+/* =====================================================================
+   Ream Enhancer — square loop ad. Everything is a pure function of time:
+   seek(t) computes every style from t. No transitions, timers or carried state.
+   120 BPM, 18 bars = 36 s. Act 1 is deliberately rendered at 12 fps.
+   ===================================================================== */
+const P = 36, BEAT = 0.5;
+const T = (bar, beat = 1, and = 0) => ((bar - 1) * 4 + (beat - 1)) * BEAT + and * BEAT / 2;
+const mod = (a, n) => ((a % n) + n) % n;
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, k) => a + (b - a) * k;
+const smooth = x => { x = clamp(x); return x * x * (3 - 2 * x); };
+
+/* ---------- springs: closed-form step responses ---------- */
+const sp = (hz, z) => ({ w: 2 * Math.PI * hz, z });
+const SH = sp(2.0, 0.84);     // shape morphs
+const FAST = sp(3.4, 0.88);   // leading edges, presses, content
+const SLOW = sp(1.55, 0.86);  // trailing edges
+const CAM = sp(1.75, 1.0);    // camera
+const CURX = sp(2.3, 0.92), CURY = sp(1.85, 0.92);
+function S(tau, s) {
+  if (tau <= 0) return 0;
+  const { w, z } = s;
+  if (z >= 1) return 1 - (1 + w * tau) * Math.exp(-w * tau);
+  const wd = w * Math.sqrt(1 - z * z);
+  return 1 - Math.exp(-z * w * tau) * (Math.cos(wd * tau) + (z * w / wd) * Math.sin(wd * tau));
+}
+/* A value that changes target many times = sum of one spring per change.
+   Periodic: the previous loop's changes are included, so t=36 equals t=0. */
+class Track {
+  constructor(s) { this.s = s; this.k = []; }
+  key(t, v, s) { this.k.push([mod(t, P), v, s || this.s]); return this; }
+  done() {
+    this.k.sort((a, b) => a[0] - b[0]);
+    const n = this.k.length;
+    if (!n) { this.base = 0; this.d = []; return this; }
+    this.base = this.k[n - 1][1];
+    this.d = this.k.map((k, i) => [k[0], k[1] - (i ? this.k[i - 1][1] : this.k[n - 1][1]), k[2]]);
+    return this;
+  }
+  v(t) {
+    let v = this.base;
+    for (const [tk, dv, s] of this.d) if (dv) v += dv * (S(t - tk, s) + S(t - tk + P, s));
+    return v;
+  }
+}
+const tracks = [];
+const track = s => { const tr = new Track(s); tracks.push(tr); return tr; };
+/* discrete value at time t (periodic) */
+function at(list, t) { let v = list[list.length - 1][1]; for (const [tk, x] of list) if (t >= tk) v = x; return v; }
+/* in periodic window [a,b) */
+const inW = (t, a, b) => mod(t - a, P) < mod(b - a, P);
+/* content enter/exit with its own timing: blur swap */
+function win(t, a, b, enter = FAST, exitDur = 0.12) {
+  const span = mod(b - a, P), da = mod(t - a, P);
+  if (da < span) { const e = clamp(S(da, enter), 0, 1.05); return { o: clamp(e), blur: (1 - clamp(e)) * 9, s: 0.965 + 0.035 * e, on: 1 }; }
+  const db = mod(t - b, P);
+  if (db < exitDur) { const x = 1 - smooth(db / exitDur); return { o: x, blur: (1 - x) * 9, s: 1 - 0.03 * (1 - x), on: 1 }; }
+  return { o: 0, blur: 0, s: 1, on: 0 };
+}
+/* press windows: cursor held down */
+const presses = [];
+const SFX = [];
+const sfx = (t, type, gain = 1) => SFX.push({ t: +mod(t, P).toFixed(4), type, gain });
+
+/* ---------- palette ---------- */
+const CREAM = "#F3EEE4", INK = "#0E0E0E", WHITE = "#FFFFFF", MUTE = "#8C8577", LINE = "#E4DDD0", FILL = "#ECE6DA";
+const mixHex = (a, b, k) => {
+  const pa = [1, 3, 5].map(i => parseInt(a.slice(i, i + 2), 16)), pb = [1, 3, 5].map(i => parseInt(b.slice(i, i + 2), 16));
+  return `rgb(${pa.map((x, i) => Math.round(lerp(x, pb[i], clamp(k)))).join(",")})`;
+};
+
+/* ---------- DOM helpers (built once; every style is set in seek) ---------- */
+function h(tag, attrs = {}, ...kids) {
+  const svgTags = ["svg", "path", "circle", "rect", "g", "line", "clipPath", "defs", "polyline"];
+  const el = svgTags.includes(tag) ? document.createElementNS("http://www.w3.org/2000/svg", tag) : document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "style") Object.assign(el.style, v);
+    else if (k === "text") el.textContent = v;
+    else el.setAttribute(k, v);
+  }
+  for (const c of kids) el.append(c);
+  return el;
+}
+const css = (el, o) => { for (const k in o) el.style[k] = o[k]; };
+const px = v => v.toFixed(2) + "px";
+/* icons: every stroke is 2.25 world px, whatever the icon's size */
+const ICONS = {
+  upload: "M12 15V4M7.5 8.5 12 4l4.5 4.5M4.5 14.5v3a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3",
+  download: "M12 4v11M7.5 10.5 12 15l4.5-4.5M4.5 14.5v3a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3",
+  search: "M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13ZM15.5 15.5 20 20",
+  arrow: "M5 12h14M13 6l6 6-6 6",
+  check: "M5 12.5 10 17.5 19 7",
+  lr: "M9 7 4 12l5 5M15 7l5 5-5 5",
+  enter: "M19 5v6a3 3 0 0 1-3 3H6M10 10l-4 4 4 4",
+};
+function icon(name, size, color = "currentColor", stroke = 2.25) {
+  const k = size / 24;
+  const p = h("path", { d: ICONS[name], class: "ic", "stroke-width": (stroke / k).toFixed(3) });
+  const s = h("svg", { width: size, height: size, viewBox: "0 0 24 24", style: { color } }, p);
+  s.path = p;
+  return s;
+}
+const text = (s, st) => h("div", { class: "t", text: s, style: st });
+/* a content group centred on the world origin, inside the shape */
+function group(w, ht) { const g = h("div", { class: "content", style: { width: w + "px", height: ht + "px" } }); g.W = w; g.H = ht; return g; }
+
+/* =====================================================================
+   Build the DOM
+   ===================================================================== */
+const world = document.getElementById("world");
+const hud = document.getElementById("hud");
+const shape = h("div", { id: "shape" });
+world.append(shape);
+const G = {}; // content groups
+const addG = (name, w, ht) => { const g = group(w, ht); G[name] = g; shape.append(g); return g; };
+const place = (el, x, y, st = {}) => { el.classList.add("a"); css(el, { transform: `translate(${x}px,${y}px)`, ...st }); return el; };
+
+/* 1 · drop zone (560x360) */
+{
+  const g = addG("drop", 560, 360);
+  g.dash = place(h("div", { style: { width: "528px", height: "328px", borderRadius: "22px", boxSizing: "border-box", border: "2px dashed #CFC6B5" } }), 16, 16);
+  g.ic = place(icon("upload", 44, INK), 258, 92);
+  g.l1 = place(text("Drop a video", { fontSize: "34px", fontWeight: 620, letterSpacing: "-0.02em" }), 0, 162, { width: "560px", textAlign: "center" });
+  g.l2 = place(text("Release to enhance", { fontSize: "34px", fontWeight: 620, letterSpacing: "-0.02em" }), 0, 162, { width: "560px", textAlign: "center" });
+  g.sub = place(text("MP4 · MOV · stays on your device", { fontSize: "18px", fontWeight: 450, color: MUTE }), 0, 214, { width: "560px", textAlign: "center" });
+  g.append(g.dash, g.ic, g.l1, g.l2, g.sub);
+}
+/* ghost file card carried by the cursor (outside the shape) */
+const ghost = h("div", { class: "a", style: { width: "210px", height: "68px", borderRadius: "18px", background: WHITE, boxShadow: "0 1px 2px rgba(0,0,0,.06), 0 16px 32px -14px rgba(40,30,10,.35)" } });
+{
+  const th = place(h("div", { style: { width: "44px", height: "44px", borderRadius: "11px", background: INK } }), 12, 12);
+  const tri = place(h("div", { style: { width: 0, height: 0, borderLeft: "12px solid white", borderTop: "8px solid transparent", borderBottom: "8px solid transparent" } }), 29, 26);
+  const nm = place(text("clip.mp4", { fontSize: "20px", fontWeight: 600 }), 70, 16);
+  const mt = place(text("24 fps · 0:12", { fontSize: "14px", color: MUTE }), 70, 40);
+  ghost.append(th, tri, nm, mt);
+  world.append(ghost);
+}
+
+/* 2 · file chip (460x100) */
+{
+  const g = addG("chip", 460, 100);
+  g.th = place(h("div", { style: { width: "64px", height: "64px", borderRadius: "16px", background: INK } }), 18, 18);
+  g.tri = place(h("div", { style: { width: 0, height: 0, borderLeft: "16px solid white", borderTop: "10px solid transparent", borderBottom: "10px solid transparent" } }), 44, 40);
+  g.name = place(text("clip.mp4", { fontSize: "24px", fontWeight: 620, letterSpacing: "-0.015em" }), 98, 24);
+  g.meta = place(text("1080p · 0:12", { fontSize: "17px", color: MUTE }), 98, 56);
+  g.tag = place(h("div", { style: { height: "38px", borderRadius: "19px", padding: "0 15px", boxSizing: "border-box", display: "flex", alignItems: "center", fontSize: "17px", fontWeight: 620, whiteSpace: "nowrap" } }, "24 fps"), 334, 31);
+  g.barBg = place(h("div", { style: { width: "338px", height: "4px", borderRadius: "2px", background: FILL } }), 98, 84);
+  g.bar = place(h("div", { style: { height: "4px", borderRadius: "2px", background: INK } }), 98, 84);
+  g.append(g.th, g.tri, g.name, g.meta, g.tag, g.barBg, g.bar);
+}
+
+/* 3 · frame-rate tabs (520x100) */
+{
+  const g = addG("tabs", 520, 100);
+  const labels = ["24 fps", "60 fps", "120 fps"];
+  g.ind = place(h("div", { style: { height: "76px", borderRadius: "38px", background: INK } }), 0, 12);
+  const row = (color) => { const r = h("div", { class: "a", style: { width: "520px", height: "100px" } }); labels.forEach((s, i) => r.append(place(text(s, { fontSize: "24px", fontWeight: 620, color, letterSpacing: "-0.01em" }), 20 + i * 160, 38, { width: "160px", textAlign: "center" }))); return r; };
+  g.rowB = row(INK); g.rowW = row(WHITE);
+  g.cap = place(text("Interpolated to 120 fps · 5× the frames", { fontSize: "17px", color: MUTE }), 0, 118, { width: "520px", textAlign: "center" });
+  g.append(g.rowB, g.ind, g.rowW, g.cap);
+}
+
+/* 4 · resolution slider (600x150) */
+{
+  const g = addG("slider", 600, 150);
+  g.lab = place(text("Resolution", { fontSize: "19px", fontWeight: 500, color: MUTE }), 50, 26);
+  g.vals = ["1080p", "1440p", "4K"].map(s => place(text(s, { fontSize: "30px", fontWeight: 650, letterSpacing: "-0.02em", textAlign: "right", width: "200px" }), 350, 20));
+  g.trk = place(h("div", { style: { height: "10px", borderRadius: "5px", background: FILL } }), 50, 98);
+  g.fill = place(h("div", { style: { height: "10px", borderRadius: "5px", background: INK } }), 50, 98);
+  g.knob = place(h("div", { style: { width: "38px", height: "38px", borderRadius: "19px", background: WHITE, boxShadow: "0 0 0 1px rgba(0,0,0,.1), 0 4px 10px -2px rgba(40,30,10,.3)" } }), 0, 84);
+  g.append(g.lab, ...g.vals, g.trk, g.fill, g.knob);
+}
+
+/* 5 · motion-blur toggle (520x120) */
+{
+  const g = addG("toggle", 520, 120);
+  g.lab = place(text("Motion blur", { fontSize: "28px", fontWeight: 640, letterSpacing: "-0.02em" }), 34, 30);
+  g.subs = ["Off", "On", "Shutter 180°"].map(s => place(text(s, { fontSize: "18px", color: MUTE }), 34, 70));
+  g.trk = place(h("div", { style: { width: "104px", height: "60px", borderRadius: "30px" } }), 382, 30);
+  g.knob = place(h("div", { style: { height: "48px", borderRadius: "24px", background: WHITE, boxShadow: "0 3px 8px -2px rgba(0,0,0,.3)" } }), 0, 36);
+  g.append(g.lab, ...g.subs, g.trk, g.knob);
+}
+
+/* 6 · summary pills (520x100) */
+{
+  const g = addG("pills", 520, 100);
+  g.p = [["120 fps", 116], ["4K", 66], ["Blur", 86]].map(([s, w]) => { const el = place(h("div", { style: { width: w + "px", height: "56px", borderRadius: "28px", background: FILL, display: "flex", alignItems: "center", justifyContent: "center", fontSize: "20px", fontWeight: 620, whiteSpace: "nowrap" } }, s), 0, 22); el.w = w; return el; });
+  g.append(...g.p);
+}
+
+/* 7 · enhance button (340x104) */
+{
+  const g = addG("enhance", 340, 104);
+  g.lab = place(h("div", { style: { display: "flex", alignItems: "center", gap: "12px", color: WHITE, fontSize: "32px", fontWeight: 640, letterSpacing: "-0.02em", whiteSpace: "nowrap" } }, "Enhance", icon("arrow", 28, WHITE)), 0, 0, { width: "340px", height: "104px", justifyContent: "center" });
+  g.append(g.lab);
+}
+
+/* 8 · loader + check (160x160) */
+{
+  const g = addG("loader", 160, 160);
+  const C = 2 * Math.PI * 52;
+  g.C = C;
+  g.svg = place(h("svg", { width: 160, height: 160, viewBox: "0 0 160 160" },
+    h("circle", { cx: 80, cy: 80, r: 52, fill: "none", stroke: "rgba(255,255,255,.18)", "stroke-width": 7 }),
+    g.arc = h("circle", { cx: 80, cy: 80, r: 52, fill: "none", stroke: WHITE, "stroke-width": 7, "stroke-linecap": "round", transform: "rotate(-90 80 80)", "stroke-dasharray": C.toFixed(2) })), 0, 0);
+  g.num = place(text("0", { fontFamily: "GeistMono", fontSize: "26px", fontWeight: 560, color: WHITE, width: "160px", textAlign: "center" }), 0, 67);
+  g.chk = place(h("svg", { width: 160, height: 160, viewBox: "0 0 160 160" }, g.chkP = h("path", { d: "M52 82 72 102 110 60", fill: "none", stroke: WHITE, "stroke-width": 10, "stroke-linecap": "round", "stroke-linejoin": "round", pathLength: 1, "stroke-dasharray": 1 })), 0, 0);
+  g.append(g.svg, g.num, g.chk);
+}
+
+/* 9 · before / after compare (760x460) */
+{
+  const g = addG("compare", 760, 460);
+  const layer = (after) => {
+    const L = h("div", { class: "a", style: { width: "760px", height: "460px", background: after ? WHITE : "#F8F5EF" } });
+    L.lane = place(h("div", { style: { width: "600px", height: "2px", background: LINE } }), 80, 266);
+    L.block = place(h("div", { style: { width: "84px", height: "84px", borderRadius: "22px", background: INK } }), 0, 224);
+    L.R = place(h("canvas", { width: after ? 1520 : 60, height: after ? 920 : 36, style: { width: "760px", height: "460px", imageRendering: after ? "auto" : "pixelated" } }), 0, 0);
+    L.pill1 = place(h("div", { style: { height: "40px", borderRadius: "20px", padding: "0 16px", display: "flex", alignItems: "center", fontSize: "17px", fontWeight: 620, whiteSpace: "nowrap", background: after ? INK : FILL, color: after ? WHITE : INK } }, after ? "After · 120 fps" : "Before · 24 fps"), after ? 562 : 24, 24);
+    L.pill2 = place(h("div", { style: { height: "40px", borderRadius: "20px", padding: "0 16px", display: "flex", alignItems: "center", fontSize: "17px", fontWeight: 620, whiteSpace: "nowrap", background: after ? INK : FILL, color: after ? WHITE : INK } }, after ? "After · 4K" : "Before · 1080p"), after ? 620 : 24, 24);
+    L.append(L.lane, L.block, L.R, L.pill1, L.pill2);
+    return L;
+  };
+  g.before = layer(false); g.after = layer(true);
+  g.div = place(h("div", { style: { width: "3px", height: "460px", background: INK } }), 0, 0);
+  g.handle = place(h("div", { style: { width: "52px", height: "52px", borderRadius: "26px", background: WHITE, boxShadow: "0 0 0 2px #0E0E0E", display: "flex", alignItems: "center", justifyContent: "center" } }, icon("lr", 26, INK)), 0, 204);
+  g.append(g.after, g.before, g.div, g.handle);
+}
+
+/* 10 · chart (760x480) */
+const CH = { x0: -300, x1: 330, y0: 150, yTop: -140, vmax: 130 };
+const chartV = x => 24 + 96 * smooth((x - 0.28) / 0.3);
+const chartX = x => CH.x0 + (CH.x1 - CH.x0) * x;
+const chartY = v => CH.y0 - (v / CH.vmax) * (CH.y0 - CH.yTop);
+{
+  const g = addG("chart", 760, 480);
+  g.ttl = place(text("Frame rate", { fontSize: "28px", fontWeight: 650, letterSpacing: "-0.02em" }), 40, 34);
+  g.sub = place(text("clip.mp4 · frames per second", { fontSize: "17px", color: MUTE }), 40, 70);
+  const ox = 380, oy = 250; // origin of the plot in group coords
+  let d = "";
+  for (let i = 0; i <= 120; i++) { const x = i / 120; d += (i ? "L" : "M") + (chartX(x) + ox).toFixed(1) + " " + (chartY(chartV(x)) + oy).toFixed(1); }
+  const grid = [24, 60, 120].map(v => h("g", {},
+    h("line", { x1: chartX(0) + ox, x2: chartX(1) + ox, y1: chartY(v) + oy, y2: chartY(v) + oy, stroke: LINE, "stroke-width": 1.5 }),
+  ));
+  g.svg = place(h("svg", { width: 760, height: 480, viewBox: "0 0 760 480" },
+    h("defs", {}, h("clipPath", { id: "cA" }, g.clipA = h("rect", { x: 0, y: 0, width: 0, height: 480 })), h("clipPath", { id: "cB" }, g.clipB = h("rect", { x: 0, y: 0, width: 0, height: 480 }))),
+    ...grid,
+    h("g", { "clip-path": "url(#cB)" }, h("line", { x1: chartX(0) + ox, x2: chartX(1) + ox, y1: chartY(24) + oy, y2: chartY(24) + oy, stroke: "#B9B0A0", "stroke-width": 3, "stroke-dasharray": "2 9", "stroke-linecap": "round" })),
+    h("g", { "clip-path": "url(#cA)" }, h("path", { d, fill: "none", stroke: INK, "stroke-width": 5, "stroke-linecap": "round", "stroke-linejoin": "round" })),
+  ), 0, 0);
+  g.ox = ox; g.oy = oy;
+  g.ylabs = [24, 60, 120].map(v => place(text(String(v), { fontFamily: "GeistMono", fontSize: "15px", color: MUTE, width: "40px", textAlign: "right" }), chartX(0) + ox - 52, chartY(v) + oy - 8));
+  g.head = place(h("div", { style: { width: "16px", height: "16px", borderRadius: "8px", background: INK, boxShadow: "0 0 0 4px #fff" } }), 0, 0);
+  g.lgA = place(text("After", { fontSize: "16px", fontWeight: 600 }), 0, 0);
+  g.lgB = place(text("Before", { fontSize: "16px", fontWeight: 500, color: MUTE }), 0, 0);
+  g.tip = place(h("div", { style: { height: "44px", borderRadius: "22px", background: INK, color: WHITE, fontSize: "18px", fontWeight: 620, whiteSpace: "nowrap", overflow: "hidden" } }), 0, 0);
+  g.tipA = place(text("120 fps", { color: WHITE, fontSize: "18px", fontWeight: 620 }), 0, 13);
+  g.tipB = place(text("5× the frames", { color: WHITE, fontSize: "18px", fontWeight: 620 }), 0, 13);
+  g.tip.append(g.tipA, g.tipB);
+  g.append(g.ttl, g.sub, g.svg, ...g.ylabs, g.lgA, g.lgB, g.head, g.tip);
+}
+
+/* 11 · ⌘K pill + palette */
+{
+  const g = addG("kpill", 380, 100);
+  g.ic = place(icon("search", 26, MUTE), 30, 37);
+  g.lab = place(text("Search", { fontSize: "24px", color: MUTE }), 70, 38);
+  g.keys = ["⌘", "K"].map((s, i) => place(h("div", { style: { width: "46px", height: "46px", borderRadius: "11px", boxSizing: "border-box", border: "1.5px solid #D9D1C2", boxShadow: "0 2px 0 #D9D1C2", display: "flex", alignItems: "center", justifyContent: "center", fontFamily: "GeistMono", fontSize: "21px", fontWeight: 560 } }, s), 252 + i * 56, 27));
+  g.append(g.ic, g.lab, ...g.keys);
+}
+const ROWS = [["Export 4K · 120 fps", "⌘E"], ["Export 1080p", "⇧⌘E"], ["Enhance photo", "⌘P"], ["Compare before / after", "⌘B"], ["Add motion blur", "⌘M"]];
+{
+  const g = addG("palette", 660, 420);
+  g.ic = place(icon("search", 26, INK), 28, 25);
+  g.typed = place(text("", { fontSize: "26px", fontWeight: 500, letterSpacing: "-0.01em" }), 68, 25);
+  g.ph = place(text("Type a command", { fontSize: "26px", color: "#B3AB9C" }), 68, 25);
+  g.caret = place(h("div", { style: { width: "2.5px", height: "30px", background: INK, borderRadius: "1px" } }), 68, 23);
+  g.esc = place(h("div", { style: { height: "34px", borderRadius: "9px", padding: "0 10px", boxSizing: "border-box", border: "1.5px solid #D9D1C2", display: "flex", alignItems: "center", fontFamily: "GeistMono", fontSize: "15px", color: MUTE } }, "esc"), 586, 21);
+  g.sep = place(h("div", { style: { width: "660px", height: "1.5px", background: LINE } }), 0, 76);
+  g.rows = ROWS.map(([s, k]) => {
+    const r = place(h("div", { style: { width: "628px", height: "56px", borderRadius: "14px", overflow: "hidden" } }), 16, 0);
+    r.lab = place(text(s, { fontSize: "21px", fontWeight: 520 }), 18, 18);
+    r.k = place(text(k, { fontFamily: "GeistMono", fontSize: "16px", color: MUTE, width: "120px", textAlign: "right" }), 490, 20);
+    r.ent = place(icon("enter", 22, WHITE), 588, 17);
+    r.append(r.lab, r.k, r.ent);
+    return r;
+  });
+  g.append(g.ic, g.typed, g.ph, g.caret, g.esc, g.sep, ...g.rows);
+}
+
+/* 12 · exporting row + toast (560x100) */
+{
+  const g = addG("export", 560, 100);
+  g.lab = place(text("Exporting clip.mp4", { fontSize: "23px", fontWeight: 600, letterSpacing: "-0.01em" }), 32, 30);
+  g.pct = place(text("0%", { fontFamily: "GeistMono", fontSize: "20px", color: MUTE, width: "80px", textAlign: "right" }), 448, 32);
+  g.bg = place(h("div", { style: { width: "496px", height: "5px", borderRadius: "3px", background: FILL } }), 32, 70);
+  g.bar = place(h("div", { style: { height: "5px", borderRadius: "3px", background: INK } }), 32, 70);
+  g.append(g.lab, g.pct, g.bg, g.bar);
+}
+{
+  const g = addG("toast", 560, 100);
+  g.t1 = place(text("Ready", { fontSize: "25px", fontWeight: 640, color: WHITE, letterSpacing: "-0.015em" }), 34, 24);
+  g.s1 = place(text("4K · 120 fps · 0:12", { fontSize: "16px", color: "rgba(255,255,255,.55)" }), 34, 58);
+  g.t2 = place(text("Saved to Downloads", { fontSize: "25px", fontWeight: 640, color: WHITE, letterSpacing: "-0.015em" }), 34, 24);
+  g.s2 = place(text("clip_4k_120fps.mp4", { fontFamily: "GeistMono", fontSize: "15px", color: "rgba(255,255,255,.55)" }), 34, 59);
+  g.btn = place(h("div", { style: { width: "164px", height: "56px", borderRadius: "28px", background: WHITE, overflow: "hidden" } }), 370, 22);
+  g.bl = place(h("div", { style: { display: "flex", alignItems: "center", gap: "8px", fontSize: "19px", fontWeight: 620, whiteSpace: "nowrap" } }, icon("download", 22, INK), "Download"), 0, 0, { width: "164px", height: "56px", justifyContent: "center" });
+  g.bc = place(icon("check", 28, INK), 68, 14);
+  g.btn.append(g.bl, g.bc);
+  g.append(g.t1, g.s1, g.t2, g.s2, g.btn);
+}
+
+/* 13 · lockup (880x560, black) */
+{
+  const g = addG("lockup", 880, 560);
+  const big = { fontSize: "150px", fontWeight: 700, letterSpacing: "-0.055em", color: WHITE };
+  g.w1 = place(text("Ream", big), 56, 52);
+  g.w2 = place(text("Enhancer", big), 56, 198);
+  const tag = { fontSize: "36px", fontWeight: 560, letterSpacing: "-0.02em", color: WHITE };
+  g.tA1 = place(text("Smoother.", tag), 60, 402);
+  g.tA2 = place(text("Sharper.", { ...tag, color: "rgba(255,255,255,.5)" }), 236, 402);
+  g.tB = place(text("Free, in your browser.", tag), 60, 402);
+  g.tC = place(text("Your files never leave your device.", tag), 60, 402);
+  g.tD = place(text("Premium · 120 fps · 1440p", tag), 60, 402);
+  g.pill = place(h("div", { style: { height: "68px", borderRadius: "34px", padding: "0 28px", background: WHITE, color: INK, display: "flex", alignItems: "center", gap: "10px", fontSize: "27px", fontWeight: 620, whiteSpace: "nowrap" } }, "DM ", h("span", { class: "mono", text: "@reaalema", style: { fontWeight: 560 } }), " on TikTok"), 60, 462);
+  g.append(g.w1, g.w2, g.tA1, g.tA2, g.tB, g.tC, g.tD, g.pill);
+}
+
+/* cursor + HUD (screen space) */
+const cursor = h("div", { class: "a", style: { width: "40px", height: "50px", transformOrigin: "0 0" } },
+  h("svg", { width: 40, height: 50, viewBox: "0 0 20 25" }, h("path", { d: "M1.5 1.5v18.2l4.6-4.4 3 7 3.3-1.4-2.9-6.8h6.3z", fill: INK, stroke: WHITE, "stroke-width": 1.6, "stroke-linejoin": "round" })));
+const hudL = h("div", { class: "a", style: { height: "56px", borderRadius: "28px", background: "rgba(14,14,14,.06)", display: "flex", alignItems: "center", gap: "12px", padding: "0 20px 0 18px" } });
+const hudDot = h("div", { style: { width: "10px", height: "10px", borderRadius: "5px", background: INK } });
+const hudNum = h("div", { style: { position: "relative", width: "104px", height: "28px" } });
+const hudVals = ["12 FPS", "24 FPS", "60 FPS"].map(s => place(text(s, { fontFamily: "GeistMono", fontSize: "25px", fontWeight: 560, letterSpacing: "0.02em" }), 0, 1));
+hudNum.append(...hudVals); hudL.append(hudDot, hudNum);
+const hudR = h("div", { class: "a t", text: "Ream Enhancer", style: { fontSize: "28px", fontWeight: 650, letterSpacing: "-0.02em" } });
+hud.append(hudL, hudR, cursor);
+
+/* =====================================================================
+   Timeline
+   ===================================================================== */
+const W = track(SH), Hh = track(SH), R = track(SH), INKT = track(SH), ZOOM = track(CAM), SC = track(FAST);
+/* states: shape target geometry. Camera zoom follows so the state fills the frame. */
+const fit = (w, h) => Math.min(980 / w, 860 / h, 3.0);
+function state(t, w, h, r, ink = 0, zf = 1) {
+  W.key(t, w); Hh.key(t, h); R.key(t, r); INKT.key(t, ink);
+  ZOOM.key(t + 0.04, fit(w, h) * zf);
+}
+const curX = track(CURX), curY = track(CURY);
+const cur = (t, x, y) => { curX.key(t, x); curY.key(t, y); };
+const press = (a, b, sound = "click") => { presses.push([mod(a, P), mod(b, P)]); if (sound) sfx(a, sound); };
+
+/* ---- bar 1: drop zone (0–2 s) ---- */
+state(T(17, 4, 1), 560, 360, 34);            // formed at 33.75 (wraps into bar 1)
+cur(T(18, 3, 0) + 0.1, 600, 470);           // 35.1: curve out to the start spot (off frame)
+cur(T(1, 1, 0), 36, 34);                    // 0.0: comes in with the file
+cur(T(1, 2, 1), 6, 10);
+press(T(18, 3, 1), T(1, 3, 0), "grab");     // file held from 35.25, released on beat 3
+const HOV = track(FAST).key(T(1, 2, 0), 1).key(T(1, 4, 0), 0);
+sfx(T(1, 2, 0), "tick"); sfx(T(1, 3, 0), "drop");
+SC.key(0, 1).key(T(1, 3, 0), 1.035).key(T(1, 3, 1), 1);
+cur(T(1, 3, 1), 150, 128);
+/* ---- bar 2: file chip (1.5–3.75) ---- */
+state(T(1, 4, 0), 460, 100, 50);            sfx(T(1, 4, 0), "morph");
+const PROG = track(FAST).key(T(2, 1, 0) - 0.01, 0).key(T(2, 1, 1), 0.55).key(T(2, 2, 1), 1).key(T(3, 1), 0);
+sfx(T(2, 1, 0), "pop", 0.6); sfx(T(2, 2, 1), "tick");
+sfx(T(2, 2, 1), "pop", 0.7);
+cur(T(2, 3, 0) - 0.4, 150, 6);
+press(T(2, 3, 1), T(2, 3, 1) + 0.1);
+const TAGINK = track(FAST).key(T(2, 3, 1), 1).key(T(3, 1, 0), 0);
+SC.key(T(2, 4, 0), 1.0);
+W.key(T(2, 4, 0), 490);  sfx(T(2, 4, 0), "tick", 0.5);
+/* ---- bar 3: tabs (3.75–5.75) ---- */
+state(T(2, 4, 1), 520, 100, 50);            sfx(T(2, 4, 1), "morph");
+const segL = i => 20 + i * 160 + 8 - 260, segR = i => 20 + (i + 1) * 160 - 8 - 260;
+const INDL = track(SLOW).key(T(2, 1, 0), segL(0)), INDR = track(FAST).key(T(2, 1, 0), segR(0));
+cur(T(3, 1, 0) + 0.05, 6, 10);
+press(T(3, 2, 0), T(3, 2, 0) + 0.1); INDL.key(T(3, 2, 0), segL(1)); INDR.key(T(3, 2, 0), segR(1));
+cur(T(3, 2, 1) + 0.05, 166, 8);
+press(T(3, 3, 1), T(3, 3, 1) + 0.1); INDL.key(T(3, 3, 1), segL(2)); INDR.key(T(3, 3, 1), segR(2));
+Hh.key(T(3, 4, 0), 160);  ZOOM.key(T(3, 4, 0) + 0.04, fit(520, 160)); sfx(T(3, 4, 0), "pop", 0.6);
+/* ---- bar 4: slider (5.75–7.75) ---- */
+state(T(3, 4, 1), 600, 150, 40);            sfx(T(3, 4, 1), "morph");
+cur(T(4, 1, 0) - 0.45, -248, 30);
+const sliderDown = T(4, 1, 0), sliderUp = T(4, 3, 1);
+press(sliderDown, sliderUp, "grab");
+cur(T(4, 1, 0) + 0.05, 20, 30); cur(T(4, 2, 0) + 0.05, 270, 32); cur(T(4, 2, 1) + 0.15, 400, 34); cur(T(4, 3, 0) + 0.1, 490, 36);
+sfx(T(4, 1, 1), "tick"); sfx(T(4, 2, 0), "tick"); sfx(T(4, 2, 1), "tick"); sfx(T(4, 3, 0), "stretch"); sfx(sliderUp, "release");
+cur(T(4, 4, 0), 330, 120);
+/* ---- bar 5: toggle (7.75–9.75) ---- */
+state(T(4, 4, 1), 520, 120, 60);            sfx(T(4, 4, 1), "morph");
+cur(T(5, 1, 0) - 0.15, 154, 6);
+press(T(5, 2, 0), T(5, 2, 0) + 0.1, "toggle");
+const KL = track(SLOW).key(T(4, 1, 0), 388).key(T(5, 2, 0), 432), KR = track(FAST).key(T(4, 1, 0), 436).key(T(5, 2, 0), 480);
+const TGINK = track(FAST).key(T(4, 1, 0), 0).key(T(5, 2, 0), 1);
+const TG_SUB = [[T(4, 4, 1), 0], [T(5, 2, 0) + 0.05, 1], [T(5, 3, 0), 2], [T(5, 4, 1), 2]];
+sfx(T(5, 3, 0), "pop", 0.5);
+cur(T(5, 3, 1), 320, 210);
+W.key(T(5, 4, 0), 470); Hh.key(T(5, 4, 0), 104); sfx(T(5, 4, 0), "tick", 0.5);
+/* ---- bar 6: pills → enhance (9.75–12.5) ---- */
+state(T(5, 4, 1), 520, 100, 50);            sfx(T(5, 4, 1), "morph");
+const PX = [track(FAST), track(FAST), track(FAST)];
+const gap = 12, pw = [116, 66, 86];
+const centers = n => { const tot = pw.slice(0, n).reduce((a, b) => a + b, 0) + gap * (n - 1); let x = -tot / 2; return pw.slice(0, n).map(w => { const c = x + w / 2; x += w + gap; return c; }); };
+[1, 2, 3].forEach((n, k) => { const tt = T(6, 1, 0) + k * 0.25; centers(n).forEach((c, i) => PX[i].key(tt, c)); sfx(tt, "pop", 0.8); });
+PX.forEach(p => p.key(T(6, 2, 1), 0)); sfx(T(6, 2, 1), "tick");
+PX[0].key(T(5, 4, 1), 0); PX[1].key(T(5, 4, 1), 0); PX[2].key(T(5, 4, 1), 0);
+state(T(6, 3, 0), 340, 104, 52, 1, 0.8);  sfx(T(6, 3, 0), "morph");
+cur(T(6, 3, 1) - 0.1, 10, 8);
+SC.key(T(6, 4, 0), 1.03);                 sfx(T(6, 4, 0), "tick", 0.5);
+/* ---- bar 7: press, loader (12–14.75) ---- */
+press(T(7, 1, 0), T(7, 2, 0), "click"); SC.key(T(7, 1, 0), 0.95).key(T(7, 2, 0), 1);
+sfx(T(7, 2, 0), "release");
+state(T(7, 2, 1), 160, 160, 80, 1, 1);   sfx(T(7, 2, 1), "morph");
+cur(T(7, 2, 1) + 0.05, 200, 170);
+const LOAD = track(FAST).key(T(7, 2, 1), 0).key(T(7, 3, 0), 0.06).key(T(7, 4, 0), 0.18).key(T(7, 4, 1), 0.3).key(T(8, 1, 0), 0.45).key(T(8, 1, 1), 0.62).key(T(8, 2, 0), 0.8).key(T(8, 2, 1), 1).key(T(8, 4, 1), 1).key(T(9, 1, 0), 0);
+[T(7, 3, 0), T(7, 4, 0), T(7, 4, 1), T(8, 1, 0), T(8, 1, 1), T(8, 2, 0)].forEach(t => sfx(t, "tick"));
+/* ---- bar 8: the switch + check ---- */
+const CHECK = track(FAST).key(T(8, 2, 1), 0).key(T(8, 3, 0), 1).key(T(9, 2, 0), 0);
+sfx(T(8, 3, 0), "success");
+SC.key(T(8, 3, 1), 1.07).key(T(8, 4, 0), 1);
+/* ---- bars 9–10: compare (15.75–19.75) ---- */
+state(T(8, 4, 1), 760, 460, 36);           sfx(T(8, 4, 1), "morph");
+cur(T(9, 1, 0) + 0.05, 2, 6);
+const cmpDown1 = T(9, 1, 1), cmpUp1 = T(9, 3, 1);
+press(cmpDown1, cmpUp1, "grab");
+cur(T(9, 1, 1) + 0.05, -190, 8); cur(T(9, 2, 1) + 0.05, 230, 10); cur(T(9, 3, 0) + 0.05, 430, 12);
+sfx(T(9, 2, 0), "tick"); sfx(T(9, 2, 1), "tick"); sfx(T(9, 3, 0), "stretch"); sfx(cmpUp1, "release");
+ZOOM.key(T(9, 4, 0), fit(760, 460) * 1.55); sfx(T(9, 4, 0), "morph", 0.7);
+cur(T(9, 4, 0) + 0.15, 4, 6);
+const cmpDown2 = T(10, 2, 0), cmpUp2 = T(10, 2, 1) + 0.1;
+press(cmpDown2, cmpUp2, "grab");
+cur(T(10, 2, 0) + 0.04, -170, 8); sfx(cmpUp2, "release");
+ZOOM.key(T(10, 3, 0), fit(760, 460)); sfx(T(10, 3, 0), "morph", 0.7);
+cur(T(10, 3, 0) + 0.1, 320, 250);
+W.key(T(10, 3, 1), 720); Hh.key(T(10, 3, 1), 400); sfx(T(10, 3, 1), "tick", 0.5);
+/* ---- bar 11–12: chart (19.75–22.5) ---- */
+state(T(10, 4, 0), 760, 480, 36);          sfx(T(10, 4, 0), "morph");
+const DRAW = track(FAST).key(T(10, 1, 0), 0).key(T(11, 1, 0), 0.26).key(T(11, 1, 1), 0.42).key(T(11, 2, 0), 0.62).key(T(11, 2, 1), 1);
+const DRAWB = track(FAST).key(T(10, 1, 0), 0).key(T(11, 4, 0), 1);
+sfx(T(11, 1, 0), "tick"); sfx(T(11, 1, 1), "tick"); sfx(T(11, 2, 0), "tick"); sfx(T(11, 2, 1), "pop", 0.6); sfx(T(11, 4, 0), "tick");
+const tipX1 = 0.74, tipX2 = 0.93;
+cur(T(11, 3, 0) - 0.3, chartX(tipX1) + 6, chartY(chartV(tipX1)) + 22);
+cur(T(11, 3, 1) - 0.1, chartX(tipX2) + 6, chartY(chartV(tipX2)) + 22);
+const TIPX = track(FAST).key(T(11, 1, 0), tipX1).key(T(11, 3, 0), tipX1).key(T(11, 3, 1), tipX2);
+const TIPW = track(FAST).key(T(11, 1, 0), 104).key(T(11, 3, 0), 104).key(T(11, 3, 1), 160);
+sfx(T(11, 3, 0), "pop", 0.8); sfx(T(11, 3, 1), "tick");
+cur(T(12, 1, 0), 330, 290);
+state(T(12, 1, 1), 660, 420, 34);          sfx(T(12, 1, 1), "tick", 0.5);
+/* ---- bar 12–13: ⌘K ---- */
+state(T(12, 2, 1), 380, 100, 50);          sfx(T(12, 2, 1), "morph");
+const KEYP = track(FAST).key(T(12, 3, 0), 0).key(T(12, 3, 1), 1).key(T(12, 3, 1) + 0.12, 0);
+sfx(T(12, 3, 1), "key"); sfx(T(12, 3, 1) + 0.035, "key", 0.8);
+const palH = n => 76 + 12 + n * 58 + 10;
+state(T(12, 4, 0), 660, palH(5), 30);       sfx(T(12, 4, 0), "morph");
+const TYPED = [[T(12, 4, 0), ""], [T(13, 1, 0), "e"], [T(13, 1, 1), "ex"], [T(13, 2, 0), "exp"], [T(13, 2, 1), "export"], [T(13, 3, 0), "export 4"], [T(13, 3, 1), "export 4k"], [T(14, 1, 1), "export 4k"]];
+TYPED.slice(1, 7).forEach(([t]) => sfx(t, "key", 0.9));
+const ROWSHOW = ROWS.map(() => track(SH));
+const visRows = s => ROWS.map(([n]) => !s || n.toLowerCase().includes(s.trim().toLowerCase()) ? 1 : 0);
+ROWSHOW.forEach((tr, i) => tr.key(T(12, 4, 1) + i * 0.035, 1));
+TYPED.slice(1, 7).forEach(([t, s]) => { const v = visRows(s); ROWSHOW.forEach((tr, i) => tr.key(t, v[i])); const n = v.reduce((a, b) => a + b, 0); Hh.key(t, palH(n)); ZOOM.key(t + 0.04, fit(660, palH(n))); });
+ROWSHOW.forEach(tr => tr.key(T(14, 1, 0), 0).key(T(12, 4, 0) - 0.01, 0));
+const HILITE = track(FAST).key(T(13, 3, 1), 0).key(T(13, 4, 0), 1).key(T(14, 1, 0), 0);
+sfx(T(13, 4, 0), "tick"); sfx(T(13, 4, 1), "key");
+const ENTERP = track(FAST).key(T(13, 4, 1), 0.9).key(T(13, 4, 1) + 0.12, 1);
+/* ---- bar 14–15: export → toast ---- */
+state(T(14, 1, 0), 560, 100, 50);          sfx(T(14, 1, 0), "morph");
+const EXP = track(FAST).key(T(14, 1, 0), 0).key(T(14, 2, 0), 0.5).key(T(14, 2, 1), 1).key(T(14, 4, 0), 0);
+sfx(T(14, 1, 1), "pop", 0.5); sfx(T(14, 2, 0), "tick"); sfx(T(14, 2, 1), "tick");
+state(T(14, 3, 0), 560, 100, 50, 1);       sfx(T(14, 3, 0), "success", 0.7);
+cur(T(14, 4, 0) - 0.2, 176, 8);
+press(T(14, 4, 1), T(14, 4, 1) + 0.1);
+const BTNSC = track(FAST).key(T(14, 4, 1), 0.92).key(T(15, 1, 0), 1);
+cur(T(15, 1, 1), 330, 210);
+/* ---- bars 15–17: lockup ---- */
+state(T(15, 2, 1), 880, 560, 44, 1);       sfx(T(15, 2, 1), "morph");
+[T(15, 3, 0), T(15, 3, 1), T(15, 4, 0), T(15, 4, 1)].forEach(t => sfx(t, "pop", 0.7));
+[T(16, 2, 0), T(16, 3, 0), T(16, 4, 0), T(17, 1, 0)].forEach(t => sfx(t, "tick", 0.8));
+cur(T(17, 1, 1) - 0.25, -150, 226);
+press(T(17, 2, 0), T(17, 2, 0) + 0.1);
+const PILLSC = track(FAST).key(T(17, 2, 0), 0.94).key(T(17, 2, 1), 1);
+cur(T(17, 3, 0), 330, 330);
+const TIGHT = track(SH).key(T(17, 3, 0), -0.016).key(T(18, 1, 0), 0);
+/* ---- bar 18: back to the drop zone, 12 fps ---- */
+sfx(T(17, 4, 1), "morph");
+sfx(T(18, 1, 1), "pop", 0.6); sfx(T(18, 2, 0), "tick");
+
+tracks.forEach(t => t.done());
+const SWITCH24 = T(8, 1, 0), SWITCH60 = T(8, 2, 1), BACK12 = T(18, 2, 0);
+
+/* =====================================================================
+   seek(t): everything is computed from t
+   ===================================================================== */
+function sceneTime(t) {
+  // each held frame shows the middle of its slot, so changes on the beat appear on the beat
+  if (t >= BACK12 || t < SWITCH24) return Math.floor(t * 12 + 1e-6) / 12 + 1 / 24;
+  if (t < SWITCH60) return Math.floor(t * 24 + 1e-6) / 24 + 1 / 48;
+  return t;
+}
+function held(t) { for (const [a, b] of presses) if (inW(t, a, b)) return { on: true, a, b }; return { on: false }; }
+const rubber = (o, k) => k * (1 - Math.exp(-o / k));
+function applyWin(el, w, extra = "") {
+  css(el, { opacity: w.o.toFixed(3), filter: w.blur > 0.05 ? `blur(${w.blur.toFixed(2)}px)` : "none", visibility: w.on ? "visible" : "hidden" });
+  if (extra !== null) el.style.transform = extra + (w.s !== 1 ? ` scale(${w.s.toFixed(4)})` : "");
+}
+function placeG(g, ox, oy, w, extra = "") { applyWin(g, w, `translate(${px(ox - g.W / 2)},${px(oy - g.H / 2)})` + extra); }
+function sub(el, x, y, w) { applyWin(el, w, `translate(${px(x)},${px(y)})`); }
+
+function seek(T0) {
+  const tr = mod(T0, P);           // real time (HUD, readout)
+  const t = sceneTime(tr);         // scene time (12 fps in act 1)
+  /* cursor + drag inputs */
+  const cx = curX.v(t), cy = curY.v(t);
+  const hp = held(t);
+  /* ---- slider: direct manipulation ---- */
+  let sv = 0, sext = 0;
+  {
+    const span = 500;
+    const vAt = tt => (curX.v(tt) - curX.v(sliderDown)) / span;
+    if (inW(t, sliderDown, sliderUp)) sv = vAt(t);
+    else if (inW(t, sliderUp, sliderUp + 4)) { const vr = vAt(sliderUp); sv = vr + (1 - vr) * S(mod(t - sliderUp, P), FAST); }
+    else sv = 0;
+    if (sv > 1) { const o = rubber(sv - 1, 0.32); sext = o * span; sv = 1; }
+    sv = Math.max(sv, 0);
+  }
+  /* ---- compare divider: direct manipulation ---- */
+  let dv = 0.5, dext = 0;
+  {
+    const span = 760;
+    const drag = (down, up, rest) => {
+      const vAt = tt => 0.5 + (curX.v(tt) - curX.v(down)) / span;
+      if (inW(t, down, up)) return vAt(t);
+      const vr = vAt(up); return vr + (rest - vr) * S(mod(t - up, P), FAST);
+    };
+    if (inW(t, cmpDown1, cmpDown2)) dv = drag(cmpDown1, cmpUp1, 0.5);
+    else if (inW(t, cmpDown2, T(10, 4, 0))) dv = drag(cmpDown2, cmpUp2, 0.5);
+    if (dv > 1) { dext = rubber(dv - 1, 0.25) * span; dv = 1; }
+    if (dv < 0) dv = 0;
+  }
+
+  /* ---- shape ---- */
+  let w = W.v(t), hh = Hh.v(t), r = R.v(t), ink = clamp(INKT.v(t)), sc = SC.v(t), ox = 0;
+  if (inW(t, T(3, 4, 1), T(4, 4, 1))) { w += sext; ox = sext / 2; hh -= sext * 0.06; }
+  if (inW(t, T(8, 4, 1), T(10, 3, 0))) { w += dext; ox = dext / 2; hh -= dext * 0.05; }
+  r = Math.min(r, hh / 2, w / 2);
+  css(shape, {
+    width: px(w), height: px(hh), borderRadius: px(r),
+    transform: `translate(${px(ox - w / 2)},${px(-hh / 2)}) scale(${sc.toFixed(4)})`,
+    background: mixHex(WHITE, INK, ink),
+    boxShadow: `0 0 0 1px rgba(14,14,14,${(0.07 * (1 - ink)).toFixed(3)}), 0 2px 3px rgba(40,30,10,.05), 0 24px 48px -24px rgba(40,30,10,.32)`,
+  });
+  const OX = w / 2 - ox, OY = hh / 2; // world origin inside the shape
+
+  /* ---- camera ---- */
+  const zoom = ZOOM.v(t);
+  css(world, { transform: `scale(${zoom.toFixed(5)})` });
+
+  /* ---- 1 drop zone ---- */
+  {
+    const g = G.drop, wv = win(t, T(17, 4, 1) + 0.12, T(1, 4, 0) - 0.04);
+    placeG(g, OX, OY, wv);
+    const hv = clamp(HOV.v(t));
+    css(g.dash, { borderColor: mixHex("#CFC6B5", INK, hv), borderStyle: hv > 0.5 ? "solid" : "dashed" });
+    sub(g.ic, 258, 92 - 6 * hv, win(t, T(18, 1, 1), T(1, 4, 0) - 0.04));
+    sub(g.l1, 0, 162, win(t, T(18, 1, 1), T(1, 2, 0)));
+    sub(g.l2, 0, 162, win(t, T(1, 2, 1), T(1, 4, 0) - 0.04));
+    sub(g.sub, 0, 214, win(t, T(18, 2, 0), T(1, 4, 0) - 0.04));
+  }
+  /* ghost file */
+  {
+    const on = inW(t, T(18, 3, 1) - 0.01, T(1, 3, 1));
+    let gx = cx + 18, gy = cy + 22, gs = 1, go = 1, rot = -4;
+    if (inW(t, T(1, 3, 0), T(1, 3, 1))) { const k = smooth(mod(t - T(1, 3, 0), P) / 0.22); gx = lerp(curX.v(T(1, 3, 0)) + 18, -105, k); gy = lerp(curY.v(T(1, 3, 0)) + 22, -34, k); gs = 1 - 0.55 * k; go = 1 - k; rot = -4 * (1 - k); }
+    css(ghost, { visibility: on ? "visible" : "hidden", opacity: go.toFixed(3), transform: `translate(${px(gx)},${px(gy)}) rotate(${rot}deg) scale(${gs.toFixed(3)})` });
+  }
+  /* ---- 2 chip ---- */
+  {
+    const g = G.chip, wv = win(t, T(1, 4, 0) + 0.1, T(2, 4, 1) - 0.04);
+    placeG(g, OX, OY, wv);
+    const meta = win(t, T(2, 1, 0), T(2, 4, 1) - 0.04);
+    sub(g.meta, 98, 56 + 6 * (1 - meta.o), meta);
+    const p = clamp(PROG.v(t));
+    css(g.bar, { width: px(338 * p), opacity: inW(t, T(2, 1, 0), T(2, 3, 0)) ? 1 : 0 });
+    css(g.barBg, { opacity: inW(t, T(2, 1, 0), T(2, 3, 0)) ? 1 : 0 });
+    const tg = win(t, T(2, 2, 1), T(2, 4, 1) - 0.04);
+    const ti = clamp(TAGINK.v(t));
+    sub(g.tag, 334, 31, tg);
+    css(g.tag, { background: mixHex(WHITE, INK, ti), color: mixHex(INK, WHITE, ti), boxShadow: `inset 0 0 0 1.5px ${mixHex("#D9D1C2", INK, ti)}` });
+  }
+  /* ---- 3 tabs ---- */
+  {
+    const g = G.tabs, wv = win(t, T(2, 4, 1) + 0.1, T(3, 4, 1) - 0.04);
+    placeG(g, OX, OY - Math.max(0, hh - 100) / 2, wv);
+    const L = INDL.v(t) + 260, Rr = INDR.v(t) + 260;
+    css(g.ind, { width: px(Rr - L), transform: `translate(${px(L)},12px)` });
+    g.rowW.style.clipPath = `inset(12px ${px(520 - Rr)} 12px ${px(L)} round 38px)`;
+    sub(g.cap, 0, 108, win(t, T(3, 4, 0) + 0.06, T(3, 4, 1) - 0.04));
+  }
+  /* ---- 4 slider ---- */
+  {
+    const g = G.slider, wv = win(t, T(3, 4, 1) + 0.1, T(4, 4, 1) - 0.04);
+    placeG(g, OX, OY, wv);
+    const kx = 50 + 500 * sv;
+    css(g.trk, { width: px(500 + sext) });
+    css(g.fill, { width: px(Math.max(10, 500 * sv + sext)) });
+    const pressed = inW(t, sliderDown, sliderUp);
+    css(g.knob, { transform: `translate(${px(kx + sext - 19)},84px) scale(${pressed ? 1.12 : 1})` });
+    const sw = [[T(3, 4, 1) + 0.1, T(4, 1, 1) + 0.05], [T(4, 1, 1) + 0.09, T(4, 2, 1)], [T(4, 2, 1) + 0.04, T(4, 4, 1) - 0.04]];
+    g.vals.forEach((el, i) => sub(el, 350 + sext, 20, win(t, sw[i][0], sw[i][1])));
+  }
+  /* ---- 5 toggle ---- */
+  {
+    const g = G.toggle, wv = win(t, T(4, 4, 1) + 0.1, T(5, 4, 1) - 0.04);
+    placeG(g, OX, OY, wv);
+    const ti = clamp(TGINK.v(t));
+    css(g.trk, { background: mixHex("#E3DCCF", INK, ti) });
+    const l = KL.v(t) - 0, rr = KR.v(t);
+    css(g.knob, { width: px(rr - l), transform: `translate(${px(l)},36px)` });
+    const subs = [[T(4, 4, 1) + 0.12, T(5, 2, 0)], [T(5, 2, 0) + 0.08, T(5, 3, 0)], [T(5, 3, 0) + 0.06, T(5, 4, 1) - 0.04]];
+    g.subs.forEach((el, i) => sub(el, 34, 70, win(t, subs[i][0], subs[i][1])));
+  }
+  /* ---- 6 pills ---- */
+  {
+    const g = G.pills, wv = win(t, T(5, 4, 1) + 0.08, T(6, 3, 0));
+    placeG(g, OX, OY, wv);
+    const merge = smooth(mod(t - T(6, 2, 1), P) / 0.25) * (inW(t, T(6, 2, 1), T(6, 3, 0) + 0.2) ? 1 : 0);
+    g.p.forEach((el, i) => {
+      const a = T(6, 1, 0) + i * 0.25;
+      const pw2 = win(t, a, T(6, 3, 0), FAST, 0.1);
+      sub(el, 260 + PX[i].v(t) - el.w / 2, 22, pw2);
+      css(el, { background: mixHex(FILL, "#D6CEBF", merge), color: `rgba(14,14,14,${(1 - merge).toFixed(3)})` });
+    });
+  }
+  /* ---- 7 enhance ---- */
+  {
+    const g = G.enhance, wv = win(t, T(6, 3, 1), T(7, 2, 1) - 0.04);
+    placeG(g, OX, OY, wv);
+  }
+  /* ---- 8 loader ---- */
+  {
+    const g = G.loader, wv = win(t, T(7, 2, 1) + 0.12, T(8, 4, 1) - 0.04);
+    placeG(g, OX, OY, wv);
+    const p = clamp(LOAD.v(t));
+    g.arc.setAttribute("stroke-dashoffset", (g.C * (1 - p)).toFixed(2));
+    const c = clamp(CHECK.v(t));
+    g.num.textContent = String(Math.round(p * 100));
+    css(g.num, { opacity: (1 - smooth(c * 3)).toFixed(3) });
+    css(g.svg, { opacity: (1 - smooth((c - 0.1) * 3)).toFixed(3) });
+    g.chkP.setAttribute("stroke-dashoffset", (1 - c).toFixed(4));
+  }
+  /* ---- 9 compare ---- */
+  {
+    const g = G.compare, wv = win(t, T(8, 4, 1) + 0.12, T(10, 4, 0) - 0.04);
+    placeG(g, OX, OY, wv);
+    const dx = dv * 760 + dext;
+    g.before.style.clipPath = `inset(0 ${px(Math.max(0, 760 - dx))} 0 0)`;
+    g.after.style.clipPath = `inset(0 0 0 ${px(Math.min(760, dx))})`;
+    css(g.after, { width: px(760 + dext) });
+    css(g.div, { transform: `translate(${px(dx - 1.5)},0)` });
+    const hpress = inW(t, cmpDown1, cmpUp1) || inW(t, cmpDown2, cmpUp2);
+    css(g.handle, { transform: `translate(${px(dx - 26)},204px) scale(${hpress ? 1.1 : 1})` });
+    const lanes = win(t, T(8, 4, 1) + 0.16, T(10, 1, 0));
+    const letters = win(t, T(10, 1, 0) + 0.06, T(10, 4, 0) - 0.04);
+    for (const L of [g.before, g.after]) {
+      const after = L === g.after;
+      const tt = after ? t : Math.floor(t * 24) / 24;
+      const bx = 380 + 250 * Math.sin(2 * Math.PI * tt / 2) - 42;
+      sub(L.block, bx, 224, lanes); sub(L.lane, 80, 266, lanes);
+      sub(L.R, 0, 0, letters);
+      sub(L.pill1, after ? 562 : 24, 24, win(t, T(8, 4, 1) + 0.2, T(10, 1, 0)));
+      sub(L.pill2, after ? 640 : 24, 24, win(t, T(10, 1, 1), T(10, 4, 0) - 0.04));
+    }
+  }
+  /* ---- 10 chart ---- */
+  {
+    const g = G.chart, wv = win(t, T(10, 4, 0) + 0.1, T(12, 2, 0));
+    placeG(g, OX, OY, wv);
+    const p = clamp(DRAW.v(t)), pb = clamp(DRAWB.v(t));
+    const x0 = chartX(0) + g.ox, x1 = chartX(1) + g.ox;
+    g.clipA.setAttribute("width", (x0 + (x1 - x0) * p + 4).toFixed(1));
+    g.clipB.setAttribute("width", (x0 + (x1 - x0) * pb).toFixed(1));
+    const hx = chartX(p) + g.ox, hy = chartY(chartV(p)) + g.oy;
+    sub(g.head, hx - 8, hy - 8, win(t, T(11, 1, 0) - 0.1, T(11, 3, 0)));
+    sub(g.lgA, x1 - 40, chartY(120) + g.oy - 34, win(t, T(11, 2, 1), T(12, 2, 0)));
+    sub(g.lgB, x1 - 52, chartY(24) + g.oy - 32, win(t, T(11, 4, 0) + 0.1, T(12, 2, 0)));
+    const tx = TIPX.v(t), tw = TIPW.v(t);
+    const px_ = chartX(tx) + g.ox, py_ = chartY(chartV(tx)) + g.oy;
+    const tip = win(t, T(11, 3, 0), T(11, 4, 1));
+    sub(g.tip, px_ - tw / 2, py_ - 66, tip);
+    css(g.tip, { width: px(tw) });
+    sub(g.tipA, 18, 13, win(t, T(11, 3, 0), T(11, 3, 1), FAST, 0.08));
+    sub(g.tipB, 18, 13, win(t, T(11, 3, 1) + 0.06, T(11, 4, 1)));
+    g.ylabs.forEach(el => css(el, { opacity: wv.o }));
+  }
+  /* ---- 11 ⌘K pill ---- */
+  {
+    const g = G.kpill, wv = win(t, T(12, 2, 1) + 0.1, T(12, 4, 0) - 0.04);
+    placeG(g, OX, OY, wv);
+    const kp = clamp(KEYP.v(t));
+    g.keys.forEach((k, i) => css(k, { transform: `translate(${252 + i * 56}px,${px(27 + 2 * kp)})`, boxShadow: `0 ${px(2 - 2 * kp)} 0 #D9D1C2`, background: mixHex(WHITE, FILL, kp) }));
+  }
+  /* ---- palette ---- */
+  {
+    const g = G.palette, wv = win(t, T(12, 4, 0) + 0.08, T(14, 1, 0) - 0.04);
+    applyWin(g, wv, `translate(${px(OX - 330)},0px)`);
+    const s = at(TYPED, t);
+    g.typed.textContent = s;
+    css(g.ph, { opacity: s ? 0 : 1 });
+    const tw = s ? g.typed.offsetWidth : 0;
+    css(g.caret, { transform: `translate(${px(68 + tw + 3)},23px)` });
+    let y = 88;
+    const hl = clamp(HILITE.v(t));
+    g.rows.forEach((row, i) => {
+      const k = clamp(ROWSHOW[i].v(t), 0, 1.02);
+      const isTop = i === 0;
+      css(row, { transform: `translate(16px,${px(y)})`, opacity: clamp(k * 1.4 - 0.3).toFixed(3), height: px(56 * Math.min(1, k)), background: isTop ? mixHex("#F3EEE5", INK, hl) : "transparent" });
+      css(row.lab, { color: isTop ? mixHex(INK, WHITE, hl) : INK });
+      css(row.k, { opacity: isTop ? (1 - hl).toFixed(3) : 1 });
+      css(row.ent, { opacity: isTop ? hl.toFixed(3) : 0, transform: `translate(588px,17px) scale(${(isTop ? ENTERP.v(t) : 1).toFixed(3)})` });
+      y += 58 * k;
+    });
+  }
+  /* ---- 12 export + toast ---- */
+  {
+    const g = G.export, wv = win(t, T(14, 1, 0) + 0.12, T(14, 3, 0) - 0.04);
+    placeG(g, OX, OY, wv);
+    const p = clamp(EXP.v(t));
+    css(g.bar, { width: px(496 * p) });
+    g.pct.textContent = Math.round(p * 100) + "%";
+  }
+  {
+    const g = G.toast, wv = win(t, T(14, 3, 0) + 0.1, T(15, 2, 1) - 0.04);
+    placeG(g, OX, OY, wv);
+    sub(g.t1, 34, 24, win(t, T(14, 3, 0) + 0.1, T(15, 1, 1)));
+    sub(g.s1, 34, 58, win(t, T(14, 3, 0) + 0.16, T(15, 1, 1)));
+    sub(g.t2, 34, 24, win(t, T(15, 1, 1) + 0.05, T(15, 2, 1) - 0.04));
+    sub(g.s2, 34, 59, win(t, T(15, 1, 1) + 0.1, T(15, 2, 1) - 0.04));
+    css(g.btn, { transform: `translate(370px,22px) scale(${BTNSC.v(t).toFixed(4)})` });
+    sub(g.bl, 0, 0, win(t, T(14, 3, 1), T(15, 1, 0)));
+    sub(g.bc, 68, 14, win(t, T(15, 1, 0) + 0.04, T(15, 2, 1) - 0.04));
+  }
+  /* ---- 13 lockup ---- */
+  {
+    const g = G.lockup, wv = win(t, T(15, 2, 1) + 0.1, T(17, 4, 1) - 0.04);
+    placeG(g, OX, OY, wv);
+    const ls = -0.055 + TIGHT.v(t);
+    const big = (el, y, a) => { const w2 = win(t, a, T(17, 4, 1) - 0.04); sub(el, 56, y + 14 * (1 - w2.o), w2); el.style.letterSpacing = ls.toFixed(4) + "em"; };
+    big(g.w1, 52, T(15, 3, 0)); big(g.w2, 198, T(15, 3, 1));
+    const tl = (el, x, a, b) => { const w2 = win(t, a, b); sub(el, x, 402 + 10 * (1 - w2.o), w2); };
+    tl(g.tA1, 60, T(15, 4, 0), T(16, 2, 0)); tl(g.tA2, 236, T(15, 4, 1), T(16, 2, 0));
+    tl(g.tB, 60, T(16, 2, 0) + 0.06, T(16, 3, 0)); tl(g.tC, 60, T(16, 3, 0) + 0.06, T(16, 4, 0));
+    tl(g.tD, 60, T(16, 4, 0) + 0.06, T(17, 4, 1) - 0.04);
+    const pw2 = win(t, T(17, 1, 0), T(17, 4, 1) - 0.04);
+    applyWin(g.pill, pw2, `translate(60px,${px(470 + 10 * (1 - pw2.o))}) scale(${PILLSC.v(t).toFixed(4)})`);
+    g.pill.style.transformOrigin = "0 50%";
+    css(g.pill, { background: inW(t, T(17, 2, 0), T(17, 4, 1)) ? "#F3EEE4" : WHITE });
+  }
+
+  /* ---- cursor (screen space) ---- */
+  {
+    const sx = 720 + cx * zoom, sy = 720 + cy * zoom;
+    const pr = hp.on ? 0.86 : 1;
+    css(cursor, { transform: `translate(${px(sx - 3)},${px(sy - 3)}) scale(${pr})` });
+  }
+  /* ---- HUD (real time, not quantised) ---- */
+  {
+    css(hudL, { transform: "translate(56px,56px)" });
+    const wins = [win(tr, BACK12, SWITCH24, FAST, 0.08), win(tr, SWITCH24 + 0.04, SWITCH60, FAST, 0.08), win(tr, SWITCH60 + 0.04, BACK12, FAST, 0.08)];
+    hudVals.forEach((el, i) => sub(el, 0, 1, wins[i]));
+    const live = !(tr >= BACK12 || tr < SWITCH24);
+    css(hudDot, { background: tr >= SWITCH60 && tr < BACK12 ? INK : "#B3AB9C" });
+    const lock = win(tr, T(15, 2, 1) + 0.1, T(17, 4, 1));
+    css(hudR, { transform: `translate(${px(1384 - hudR.offsetWidth)},70px)`, opacity: (1 - lock.o).toFixed(3) });
+  }
+  const hudBusy = [SWITCH24, SWITCH60, BACK12].some(x => inW(tr, x, x + 0.35));
+  return hudBusy ? `${t}|${tr.toFixed(4)}` : `${t}`;
+}
+window.seek = seek;
+window.SFX = SFX;
+function drawR() {
+  for (const L of [G.compare.before, G.compare.after]) {
+    const c = L.R, ctx = c.getContext("2d");
+    ctx.setTransform(c.width / 760, 0, 0, c.height / 460, 0, 0);
+    ctx.fillStyle = INK; ctx.font = "680 330px Geist"; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+    ctx.fillText("R", 380, 352);
+  }
+}
+window.ready = document.fonts.load("680 330px Geist").then(() => document.fonts.ready).then(() => { drawR(); seek(0); return true; });
+const q = new URLSearchParams(location.search);
+if (q.has("t")) window.ready.then(() => seek(parseFloat(q.get("t"))));
+</script>
+</body>
+</html>
