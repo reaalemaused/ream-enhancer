@@ -29,7 +29,7 @@ async function worker(w) {
   for (let f = a; f < b; f++) {
     for (let k = 0; k < SUB; k++) {
       const t = f / FPS + (k - (SUB - 1) / 2) * (SHUTTER / FPS / SUB);
-      const key = await page.evaluate(t => window.seek(t), t);
+      const key = await page.evaluate(([t, tf]) => window.seek(t, tf), [t, f / FPS]);
       if (key !== lastKey) { lastBuf = await page.screenshot({ type: "png" }); lastKey = key; }
       await write(lastBuf);
     }

@@ -240,7 +240,7 @@ const ghost = h("div", { class: "a", style: { width: "210px", height: "68px", bo
     const L = h("div", { class: "a", style: { width: "760px", height: "460px", background: after ? WHITE : "#F8F5EF" } });
     L.lane = place(h("div", { style: { width: "600px", height: "2px", background: LINE } }), 80, 266);
     L.block = place(h("div", { style: { width: "84px", height: "84px", borderRadius: "22px", background: INK } }), 0, 224);
-    L.R = place(h("canvas", { width: after ? 1520 : 60, height: after ? 920 : 36, style: { width: "760px", height: "460px", imageRendering: after ? "auto" : "pixelated" } }), 0, 0);
+    L.R = place(h("canvas", { width: after ? 1520 : 38, height: after ? 920 : 23, style: { width: "760px", height: "460px", imageRendering: after ? "auto" : "pixelated" } }), 0, 0);
     L.pill1 = place(h("div", { style: { height: "40px", borderRadius: "20px", padding: "0 16px", display: "flex", alignItems: "center", fontSize: "17px", fontWeight: 620, whiteSpace: "nowrap", background: after ? INK : FILL, color: after ? WHITE : INK } }, after ? "After · 120 fps" : "Before · 24 fps"), after ? 562 : 24, 24);
     L.pill2 = place(h("div", { style: { height: "40px", borderRadius: "20px", padding: "0 16px", display: "flex", alignItems: "center", fontSize: "17px", fontWeight: 620, whiteSpace: "nowrap", background: after ? INK : FILL, color: after ? WHITE : INK } }, after ? "After · 4K" : "Before · 1080p"), after ? 620 : 24, 24);
     L.append(L.lane, L.block, L.R, L.pill1, L.pill2);
@@ -276,8 +276,8 @@ const chartY = v => CH.y0 - (v / CH.vmax) * (CH.y0 - CH.yTop);
   g.ox = ox; g.oy = oy;
   g.ylabs = [24, 60, 120].map(v => place(text(String(v), { fontFamily: "GeistMono", fontSize: "15px", color: MUTE, width: "40px", textAlign: "right" }), chartX(0) + ox - 52, chartY(v) + oy - 8));
   g.head = place(h("div", { style: { width: "16px", height: "16px", borderRadius: "8px", background: INK, boxShadow: "0 0 0 4px #fff" } }), 0, 0);
-  g.lgA = place(text("After", { fontSize: "16px", fontWeight: 600 }), 0, 0);
-  g.lgB = place(text("Before", { fontSize: "16px", fontWeight: 500, color: MUTE }), 0, 0);
+  g.lgA = place(text("After", { fontSize: "19px", fontWeight: 620 }), 0, 0);
+  g.lgB = place(text("Before", { fontSize: "19px", fontWeight: 520, color: MUTE }), 0, 0);
   g.tip = place(h("div", { style: { height: "44px", borderRadius: "22px", background: INK, color: WHITE, fontSize: "18px", fontWeight: 620, whiteSpace: "nowrap", overflow: "hidden" } }), 0, 0);
   g.tipA = place(text("120 fps", { color: WHITE, fontSize: "18px", fontWeight: 620 }), 0, 13);
   g.tipB = place(text("5× the frames", { color: WHITE, fontSize: "18px", fontWeight: 620 }), 0, 13);
@@ -347,25 +347,26 @@ const ROWS = [["Export 4K · 120 fps", "⌘E"], ["Export 1080p", "⇧⌘E"], ["E
   g.tB = place(text("Free, in your browser.", tag), 60, 402);
   g.tC = place(text("Your files never leave your device.", tag), 60, 402);
   g.tD = place(text("Premium · 120 fps · 1440p", tag), 60, 402);
+  g.tE = place(text("Free to start. No sign-up.", tag), 60, 402);
   g.pill = place(h("div", { style: { height: "68px", borderRadius: "34px", padding: "0 28px", background: WHITE, color: INK, display: "flex", alignItems: "center", gap: "10px", fontSize: "27px", fontWeight: 620, whiteSpace: "nowrap" } }, "DM ", h("span", { class: "mono", text: "@reaalema", style: { fontWeight: 560 } }), " on TikTok"), 60, 462);
-  g.append(g.w1, g.w2, g.tA1, g.tA2, g.tB, g.tC, g.tD, g.pill);
+  g.append(g.w1, g.w2, g.tA1, g.tA2, g.tB, g.tC, g.tD, g.tE, g.pill);
 }
 
 /* cursor + HUD (screen space) */
 const cursor = h("div", { class: "a", style: { width: "40px", height: "50px", transformOrigin: "0 0" } },
   h("svg", { width: 40, height: 50, viewBox: "0 0 20 25" }, h("path", { d: "M1.5 1.5v18.2l4.6-4.4 3 7 3.3-1.4-2.9-6.8h6.3z", fill: INK, stroke: WHITE, "stroke-width": 1.6, "stroke-linejoin": "round" })));
-const hudL = h("div", { class: "a", style: { height: "56px", borderRadius: "28px", background: "rgba(14,14,14,.06)", display: "flex", alignItems: "center", gap: "12px", padding: "0 20px 0 18px" } });
-const hudDot = h("div", { style: { width: "10px", height: "10px", borderRadius: "5px", background: INK } });
-const hudNum = h("div", { style: { position: "relative", width: "104px", height: "28px" } });
-const hudVals = ["12 FPS", "24 FPS", "60 FPS"].map(s => place(text(s, { fontFamily: "GeistMono", fontSize: "25px", fontWeight: 560, letterSpacing: "0.02em" }), 0, 1));
+const hudL = h("div", { class: "a", style: { height: "72px", borderRadius: "36px", background: "rgba(14,14,14,.06)", display: "flex", alignItems: "center", gap: "14px", padding: "0 26px 0 24px" } });
+const hudDot = h("div", { style: { width: "14px", height: "14px", borderRadius: "7px", background: INK } });
+const hudNum = h("div", { style: { position: "relative", width: "142px", height: "36px" } });
+const hudVals = ["12 FPS", "24 FPS", "60 FPS"].map(s => place(text(s, { fontFamily: "GeistMono", fontSize: "34px", fontWeight: 560, letterSpacing: "0.02em" }), 0, 1));
 hudNum.append(...hudVals); hudL.append(hudDot, hudNum);
-const hudR = h("div", { class: "a t", text: "Ream Enhancer", style: { fontSize: "28px", fontWeight: 650, letterSpacing: "-0.02em" } });
+const hudR = h("div", { class: "a t", text: "Ream Enhancer", style: { fontSize: "36px", fontWeight: 650, letterSpacing: "-0.02em" } });
 hud.append(hudL, hudR, cursor);
 
 /* =====================================================================
    Timeline
    ===================================================================== */
-const W = track(SH), Hh = track(SH), R = track(SH), INKT = track(SH), ZOOM = track(CAM), SC = track(FAST);
+const W = track(SH), Hh = track(SH), R = track(SH), INKT = track(sp(4.2, 0.95)), ZOOM = track(CAM), SC = track(FAST);
 /* states: shape target geometry. Camera zoom follows so the state fills the frame. */
 const fit = (w, h) => Math.min(980 / w, 860 / h, 3.0);
 function state(t, w, h, r, ink = 0, zf = 1) {
@@ -378,11 +379,14 @@ const press = (a, b, sound = "click") => { presses.push([mod(a, P), mod(b, P)]);
 
 /* ---- bar 1: drop zone (0–2 s) ---- */
 state(T(17, 4, 1), 560, 360, 34);            // formed at 33.75 (wraps into bar 1)
-cur(T(18, 3, 0) + 0.1, 600, 470);           // 35.1: curve out to the start spot (off frame)
+cur(T(18, 2, 1) - 0.15, 600, 470);          // 34.6: cursor leaves to fetch the file
+cur(T(18, 3, 1), 330, 250);                  // 35.25: back at the frame edge, carrying it
 cur(T(1, 1, 0), 36, 34);                    // 0.0: comes in with the file
 cur(T(1, 2, 1), 6, 10);
-press(T(18, 3, 1), T(1, 3, 0), "grab");     // file held from 35.25, released on beat 3
+press(T(18, 3, 0), T(1, 3, 0), "grab");     // file held from 35.0, released on beat 3
 const HOV = track(FAST).key(T(1, 2, 0), 1).key(T(1, 4, 0), 0);
+const BOB = track(FAST).key(T(18, 3, 1), -10).key(T(18, 4, 1), 0);
+sfx(T(18, 3, 1), "tick", 0.6); sfx(T(18, 4, 0), "pop", 0.5);
 sfx(T(1, 2, 0), "tick"); sfx(T(1, 3, 0), "drop");
 SC.key(0, 1).key(T(1, 3, 0), 1.035).key(T(1, 3, 1), 1);
 cur(T(1, 3, 1), 150, 128);
@@ -430,7 +434,8 @@ const gap = 12, pw = [116, 66, 86];
 const centers = n => { const tot = pw.slice(0, n).reduce((a, b) => a + b, 0) + gap * (n - 1); let x = -tot / 2; return pw.slice(0, n).map(w => { const c = x + w / 2; x += w + gap; return c; }); };
 [1, 2, 3].forEach((n, k) => { const tt = T(6, 1, 0) + k * 0.25; centers(n).forEach((c, i) => PX[i].key(tt, c)); sfx(tt, "pop", 0.8); });
 PX.forEach(p => p.key(T(6, 2, 1), 0)); sfx(T(6, 2, 1), "tick");
-PX[0].key(T(5, 4, 1), 0); PX[1].key(T(5, 4, 1), 0); PX[2].key(T(5, 4, 1), 0);
+PX[0].key(T(5, 4, 1), centers(1)[0]); PX[1].key(T(5, 4, 1), centers(2)[1]); PX[2].key(T(5, 4, 1), centers(3)[2]);
+PX[2].key(T(6, 1, 1), centers(3)[2]);
 state(T(6, 3, 0), 340, 104, 52, 1, 0.8);  sfx(T(6, 3, 0), "morph");
 cur(T(6, 3, 1) - 0.1, 10, 8);
 SC.key(T(6, 4, 0), 1.03);                 sfx(T(6, 4, 0), "tick", 0.5);
@@ -439,8 +444,8 @@ press(T(7, 1, 0), T(7, 2, 0), "click"); SC.key(T(7, 1, 0), 0.95).key(T(7, 2, 0),
 sfx(T(7, 2, 0), "release");
 state(T(7, 2, 1), 160, 160, 80, 1, 1);   sfx(T(7, 2, 1), "morph");
 cur(T(7, 2, 1) + 0.05, 200, 170);
-const LOAD = track(FAST).key(T(7, 2, 1), 0).key(T(7, 3, 0), 0.06).key(T(7, 4, 0), 0.18).key(T(7, 4, 1), 0.3).key(T(8, 1, 0), 0.45).key(T(8, 1, 1), 0.62).key(T(8, 2, 0), 0.8).key(T(8, 2, 1), 1).key(T(8, 4, 1), 1).key(T(9, 1, 0), 0);
-[T(7, 3, 0), T(7, 4, 0), T(7, 4, 1), T(8, 1, 0), T(8, 1, 1), T(8, 2, 0)].forEach(t => sfx(t, "tick"));
+const LOAD = track(FAST).key(T(7, 2, 1), 0).key(T(7, 3, 0), 0.06).key(T(7, 3, 1), 0.12).key(T(7, 4, 0), 0.18).key(T(7, 4, 1), 0.3).key(T(8, 1, 0), 0.45).key(T(8, 1, 1), 0.62).key(T(8, 2, 0), 0.8).key(T(8, 2, 1), 1).key(T(8, 4, 1), 1).key(T(9, 1, 0), 0);
+[T(7, 3, 0), T(7, 3, 1), T(7, 4, 0), T(7, 4, 1), T(8, 1, 0), T(8, 1, 1), T(8, 2, 0)].forEach(t => sfx(t, "tick"));
 /* ---- bar 8: the switch + check ---- */
 const CHECK = track(FAST).key(T(8, 2, 1), 0).key(T(8, 3, 0), 1).key(T(9, 2, 0), 0);
 sfx(T(8, 3, 0), "success");
@@ -506,7 +511,8 @@ cur(T(17, 1, 1) - 0.25, -150, 226);
 press(T(17, 2, 0), T(17, 2, 0) + 0.1);
 const PILLSC = track(FAST).key(T(17, 2, 0), 0.94).key(T(17, 2, 1), 1);
 cur(T(17, 3, 0), 330, 330);
-const TIGHT = track(SH).key(T(17, 3, 0), -0.016).key(T(18, 1, 0), 0);
+const TIGHT = track(SH).key(T(17, 3, 1), -0.016).key(T(18, 1, 0), 0);
+sfx(T(17, 3, 0), "tick", 0.8); sfx(T(17, 3, 1), "pop", 0.5);
 /* ---- bar 18: back to the drop zone, 12 fps ---- */
 sfx(T(17, 4, 1), "morph");
 sfx(T(18, 1, 1), "pop", 0.6); sfx(T(18, 2, 0), "tick");
@@ -532,9 +538,11 @@ function applyWin(el, w, extra = "") {
 function placeG(g, ox, oy, w, extra = "") { applyWin(g, w, `translate(${px(ox - g.W / 2)},${px(oy - g.H / 2)})` + extra); }
 function sub(el, x, y, w) { applyWin(el, w, `translate(${px(x)},${px(y)})`); }
 
-function seek(T0) {
-  const tr = mod(T0, P);           // real time (HUD, readout)
-  const t = sceneTime(tr);         // scene time (12 fps in act 1)
+function seek(T0, TF) {
+  const tr = mod(T0, P);                       // real time (HUD, readout)
+  const tf = TF === undefined ? tr : mod(TF, P); // the video frame's own time
+  const quant = tf >= BACK12 || tf < SWITCH60;
+  const t = quant ? sceneTime(tf) : tr;        // scene time (12 fps in act 1, held across subframes)
   /* cursor + drag inputs */
   const cx = curX.v(t), cy = curY.v(t);
   const hp = held(t);
@@ -587,14 +595,14 @@ function seek(T0) {
     placeG(g, OX, OY, wv);
     const hv = clamp(HOV.v(t));
     css(g.dash, { borderColor: mixHex("#CFC6B5", INK, hv), borderStyle: hv > 0.5 ? "solid" : "dashed" });
-    sub(g.ic, 258, 92 - 6 * hv, win(t, T(18, 1, 1), T(1, 4, 0) - 0.04));
+    sub(g.ic, 258, 92 - 6 * hv + BOB.v(t), win(t, T(18, 1, 1), T(1, 4, 0) - 0.04));
     sub(g.l1, 0, 162, win(t, T(18, 1, 1), T(1, 2, 0)));
     sub(g.l2, 0, 162, win(t, T(1, 2, 1), T(1, 4, 0) - 0.04));
     sub(g.sub, 0, 214, win(t, T(18, 2, 0), T(1, 4, 0) - 0.04));
   }
   /* ghost file */
   {
-    const on = inW(t, T(18, 3, 1) - 0.01, T(1, 3, 1));
+    const on = inW(t, T(18, 3, 0) - 0.01, T(1, 3, 1));
     let gx = cx + 18, gy = cy + 22, gs = 1, go = 1, rot = -4;
     if (inW(t, T(1, 3, 0), T(1, 3, 1))) { const k = smooth(mod(t - T(1, 3, 0), P) / 0.22); gx = lerp(curX.v(T(1, 3, 0)) + 18, -105, k); gy = lerp(curY.v(T(1, 3, 0)) + 22, -34, k); gs = 1 - 0.55 * k; go = 1 - k; rot = -4 * (1 - k); }
     css(ghost, { visibility: on ? "visible" : "hidden", opacity: go.toFixed(3), transform: `translate(${px(gx)},${px(gy)}) rotate(${rot}deg) scale(${gs.toFixed(3)})` });
@@ -707,8 +715,8 @@ function seek(T0) {
     g.clipB.setAttribute("width", (x0 + (x1 - x0) * pb).toFixed(1));
     const hx = chartX(p) + g.ox, hy = chartY(chartV(p)) + g.oy;
     sub(g.head, hx - 8, hy - 8, win(t, T(11, 1, 0) - 0.1, T(11, 3, 0)));
-    sub(g.lgA, x1 - 40, chartY(120) + g.oy - 34, win(t, T(11, 2, 1), T(12, 2, 0)));
-    sub(g.lgB, x1 - 52, chartY(24) + g.oy - 32, win(t, T(11, 4, 0) + 0.1, T(12, 2, 0)));
+    sub(g.lgA, x1 - 44, chartY(120) + g.oy - 36, win(t, T(11, 2, 1), T(12, 2, 0)));
+    sub(g.lgB, x1 - 60, chartY(24) + g.oy - 34, win(t, T(11, 4, 0) + 0.1, T(12, 2, 0)));
     const tx = TIPX.v(t), tw = TIPW.v(t);
     const px_ = chartX(tx) + g.ox, py_ = chartY(chartV(tx)) + g.oy;
     const tip = win(t, T(11, 3, 0), T(11, 4, 1));
@@ -775,7 +783,8 @@ function seek(T0) {
     const tl = (el, x, a, b) => { const w2 = win(t, a, b); sub(el, x, 402 + 10 * (1 - w2.o), w2); };
     tl(g.tA1, 60, T(15, 4, 0), T(16, 2, 0)); tl(g.tA2, 236, T(15, 4, 1), T(16, 2, 0));
     tl(g.tB, 60, T(16, 2, 0) + 0.06, T(16, 3, 0)); tl(g.tC, 60, T(16, 3, 0) + 0.06, T(16, 4, 0));
-    tl(g.tD, 60, T(16, 4, 0) + 0.06, T(17, 4, 1) - 0.04);
+    tl(g.tD, 60, T(16, 4, 0) + 0.06, T(17, 3, 0));
+    tl(g.tE, 60, T(17, 3, 0) + 0.06, T(17, 4, 1) - 0.04);
     const pw2 = win(t, T(17, 1, 0), T(17, 4, 1) - 0.04);
     applyWin(g.pill, pw2, `translate(60px,${px(470 + 10 * (1 - pw2.o))}) scale(${PILLSC.v(t).toFixed(4)})`);
     g.pill.style.transformOrigin = "0 50%";
@@ -790,13 +799,13 @@ function seek(T0) {
   }
   /* ---- HUD (real time, not quantised) ---- */
   {
-    css(hudL, { transform: "translate(56px,56px)" });
+    css(hudL, { transform: "translate(52px,52px)" });
     const wins = [win(tr, BACK12, SWITCH24, FAST, 0.08), win(tr, SWITCH24 + 0.04, SWITCH60, FAST, 0.08), win(tr, SWITCH60 + 0.04, BACK12, FAST, 0.08)];
     hudVals.forEach((el, i) => sub(el, 0, 1, wins[i]));
     const live = !(tr >= BACK12 || tr < SWITCH24);
     css(hudDot, { background: tr >= SWITCH60 && tr < BACK12 ? INK : "#B3AB9C" });
     const lock = win(tr, T(15, 2, 1) + 0.1, T(17, 4, 1));
-    css(hudR, { transform: `translate(${px(1384 - hudR.offsetWidth)},70px)`, opacity: (1 - lock.o).toFixed(3) });
+    css(hudR, { transform: `translate(${px(1388 - hudR.offsetWidth)},70px)`, opacity: (1 - lock.o).toFixed(3) });
   }
   const hudBusy = [SWITCH24, SWITCH60, BACK12].some(x => inW(tr, x, x + 0.35));
   return hudBusy ? `${t}|${tr.toFixed(4)}` : `${t}`;
@@ -809,6 +818,11 @@ function drawR() {
     ctx.setTransform(c.width / 760, 0, 0, c.height / 460, 0, 0);
     ctx.fillStyle = INK; ctx.font = "680 330px Geist"; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
     ctx.fillText("R", 380, 352);
+    if (c.width < 200) {
+      const im = ctx.getImageData(0, 0, c.width, c.height);
+      for (let i = 3; i < im.data.length; i += 4) { const on = im.data[i] > 110; im.data[i] = on ? 255 : 0; im.data[i - 3] = im.data[i - 2] = im.data[i - 1] = 14; }
+      ctx.putImageData(im, 0, 0);
+    }
   }
 }
 window.ready = document.fonts.load("680 330px Geist").then(() => document.fonts.ready).then(() => { drawR(); seek(0); return true; });
